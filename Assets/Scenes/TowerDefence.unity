@@ -18475,7 +18475,6 @@ MonoBehaviour:
   sellTowerIconSprite: {fileID: 0}
   upgradeTowerIconSprite: {fileID: 0}
   skipWaveIconSprite: {fileID: 0}
-  mushroomToGhostHeight: 0.5
   startingMushrooms: 5
   waveRewardItems:
   - {fileID: 11400000, guid: 52104eae654630146a029c62d622345c, type: 2}
@@ -18486,46 +18485,45 @@ MonoBehaviour:
   uiFontAsset: {fileID: 11400000, guid: df7431b7667a07f47979df9e137e5d72, type: 2}
   grandpaMaximumHealth: 300
   grandpaPotionHealAmount: 15
-  whiteGhostHealth: 30
-  whiteGhostSpeed: 0.72
+  whiteGhostHealth: 60
+  whiteGhostSpeed: 1.15
   whiteGhostSize: 0.72
-  blueGhostHealth: 38
+  blueGhostHealth: 75
   blueGhostSpeedMultiplier: 2
   blueGhostSize: 0.88
-  redGhostHealth: 100
-  redGhostSpeedMultiplier: 1
+  redGhostHealth: 140
+  redGhostSpeedMultiplier: 1.2
   redGhostSize: 1.05
-  blackGhostHealth: 200
+  blackGhostHealth: 260
   blackGhostSpeedMultiplier: 0.8
   blackGhostSize: 1.15
   bossGhostHealth: 10000
-  bossGhostSpeed: 0.33
+  bossGhostSpeed: 0.6
   bossGhostSize: 2.2
-  whiteGhostMushroomReward: 1
-  blueGhostMushroomReward: 2
-  redGhostMushroomReward: 3
-  blackGhostMushroomReward: 5
-  bossGhostMushroomReward: 10
+  waveRewardBaseMushrooms: 4
+  waveRewardGrowthPerWave: 0.4
+  poorDefenseRewardMultiplier: 0.65
+  perfectDefenseRewardMultiplier: 1.5
   machineGunStats:
     mushroomCost: 5
-    damage: 2.5
-    attackInterval: 0.25
+    damage: 2
+    attackInterval: 0.3
     range: 2.325
     projectileSpeed: 7
     projectileSize: 0.105
     splashRadius: 0
   standardStats:
     mushroomCost: 3
-    damage: 6
-    attackInterval: 0.8
+    damage: 5
+    attackInterval: 0.9
     range: 1.575
     projectileSpeed: 5.4
     projectileSize: 0.14
     splashRadius: 0
   cannonStats:
     mushroomCost: 8
-    damage: 20
-    attackInterval: 1.4
+    damage: 16
+    attackInterval: 1.5
     range: 1.375
     projectileSpeed: 4.8
     projectileSize: 0.19
