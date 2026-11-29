@@ -67,7 +67,6 @@ public class TowerDefenceManager : MonoBehaviour
     [SerializeField] private Sprite sellTowerIconSprite;
     [SerializeField] private Sprite upgradeTowerIconSprite;
     [SerializeField] private Sprite skipWaveIconSprite;
-    [SerializeField, Range(0.1f, 1f)] private float mushroomToGhostHeight = 0.5f;
     [SerializeField, Min(0)] private int startingMushrooms = 5;
     [SerializeField] private Item[] waveRewardItems = new Item[0];
     [SerializeField, Range(0f, 1f)] private float waveRewardDropChance = 0.7f;
@@ -78,43 +77,42 @@ public class TowerDefenceManager : MonoBehaviour
     [SerializeField, Min(0f)] private float grandpaPotionHealAmount = 15f;
 
     [Header("Параметры призраков")]
-    [SerializeField, Min(1f)] private float whiteGhostHealth = 30f;
-    [SerializeField, Min(0.05f)] private float whiteGhostSpeed = 0.72f;
+    [SerializeField, Min(1f)] private float whiteGhostHealth = 60f;
+    [SerializeField, Min(0.05f)] private float whiteGhostSpeed = 1.15f;
     [SerializeField, Min(0.1f)] private float whiteGhostSize = 0.72f;
-    [SerializeField, Min(1f)] private float blueGhostHealth = 38f;
+    [SerializeField, Min(1f)] private float blueGhostHealth = 75f;
     [SerializeField, Min(1f)] private float blueGhostSpeedMultiplier = 2f;
     [SerializeField, Min(0.1f)] private float blueGhostSize = 0.88f;
-    [SerializeField, Min(1f)] private float redGhostHealth = 100f;
-    [SerializeField, Min(0.1f)] private float redGhostSpeedMultiplier = 1f;
+    [SerializeField, Min(1f)] private float redGhostHealth = 140f;
+    [SerializeField, Min(0.1f)] private float redGhostSpeedMultiplier = 1.2f;
     [SerializeField, Min(0.1f)] private float redGhostSize = 1.05f;
-    [SerializeField, Min(1f)] private float blackGhostHealth = 200f;
+    [SerializeField, Min(1f)] private float blackGhostHealth = 260f;
     [SerializeField, Min(0.1f)] private float blackGhostSpeedMultiplier = 0.8f;
     [SerializeField, Min(0.1f)] private float blackGhostSize = 1.15f;
     [SerializeField, Min(1f)] private float bossGhostHealth = 10000f;
-    [SerializeField, Min(0.05f)] private float bossGhostSpeed = 0.33f;
+    [SerializeField, Min(0.05f)] private float bossGhostSpeed = 0.60f;
     [SerializeField, Min(0.1f)] private float bossGhostSize = 2.2f;
 
-    [Header("Награды за уничтожение призраков")]
-    [SerializeField, Min(1)] private int whiteGhostMushroomReward = 1;
-    [SerializeField, Min(1)] private int blueGhostMushroomReward = 2;
-    [SerializeField, Min(1)] private int redGhostMushroomReward = 3;
-    [SerializeField, Min(1)] private int blackGhostMushroomReward = 5;
-    [SerializeField, Min(1)] private int bossGhostMushroomReward = 10;
+    [Header("Награда за отбитую волну")]
+    [SerializeField, Min(0)] private int waveRewardBaseMushrooms = 4;
+    [SerializeField, Min(0f)] private float waveRewardGrowthPerWave = 0.4f;
+    [SerializeField, Range(0.1f, 1f)] private float poorDefenseRewardMultiplier = 0.65f;
+    [SerializeField, Min(1f)] private float perfectDefenseRewardMultiplier = 1.5f;
 
     [Header("Параметры башен")]
     [SerializeField] private TowerDefenceTowerStats machineGunStats = new TowerDefenceTowerStats
     {
-        mushroomCost = 5, damage = 2.5f, attackInterval = 0.25f,
+        mushroomCost = 5, damage = 2f, attackInterval = 0.30f,
         range = 2.325f, projectileSpeed = 7f, projectileSize = 0.105f
     };
     [SerializeField] private TowerDefenceTowerStats standardStats = new TowerDefenceTowerStats
     {
-        mushroomCost = 3, damage = 6f, attackInterval = 0.80f,
+        mushroomCost = 3, damage = 5f, attackInterval = 0.90f,
         range = 1.575f, projectileSpeed = 5.4f, projectileSize = 0.14f
     };
     [SerializeField] private TowerDefenceTowerStats cannonStats = new TowerDefenceTowerStats
     {
-        mushroomCost = 8, damage = 20f, attackInterval = 1.4f,
+        mushroomCost = 8, damage = 16f, attackInterval = 1.5f,
         range = 1.375f, projectileSpeed = 4.8f, projectileSize = 0.19f,
         splashRadius = 0.70f
     };
@@ -470,6 +468,7 @@ public class TowerDefenceManager : MonoBehaviour
 
             completedWaves = wave;
             UpdateAdaptiveWaveDifficulty(wave, actuallySpawned);
+            GrantWaveMushroomReward(wave, actuallySpawned);
             CreateWaveRewardDrop(wave);
 
             if (wave < totalWaves)
@@ -668,32 +667,9 @@ public class TowerDefenceManager : MonoBehaviour
 
     public void OnGhostDefeated(TowerDefenceGhost ghost, Vector3 position)
     {
+        // Individual enemies no longer pay currency. Mushrooms are granted once
+        // after the full wave, based on the percentage of ghosts that leaked.
         activeGhosts.Remove(ghost);
-        int mushroomReward = whiteGhostMushroomReward;
-        if (ghost != null)
-        {
-            switch (ghost.Type)
-            {
-                case TowerDefenceGhostType.Blue:
-                    mushroomReward = blueGhostMushroomReward;
-                    break;
-                case TowerDefenceGhostType.Red:
-                    mushroomReward = redGhostMushroomReward;
-                    break;
-                case TowerDefenceGhostType.Black:
-                    mushroomReward = blackGhostMushroomReward;
-                    break;
-                case TowerDefenceGhostType.Boss:
-                    mushroomReward = bossGhostMushroomReward;
-                    break;
-                default:
-                    mushroomReward = whiteGhostMushroomReward;
-                    break;
-            }
-        }
-
-        CreateMushroomDrop(position, mushroomReward);
-        ShowStatus("Выпало грибочков: " + mushroomReward + ". Подбери!");
     }
 
     public void OnGhostReachedGrandpa(TowerDefenceGhost ghost, float remainingHealth)
@@ -712,48 +688,45 @@ public class TowerDefenceManager : MonoBehaviour
         }
     }
 
-    private void CreateMushroomDrop(Vector3 position, int amount)
+    private void GrantWaveMushroomReward(int waveNumber, int spawnedCount)
     {
-        if (mushroomSprite == null)
+        if (spawnedCount <= 0)
             return;
 
-        amount = Mathf.Max(1, amount);
-        float mushroomHeight = mushroomSprite.bounds.size.y;
-        float whiteGhostHeight = 0.72f * Mathf.Max(0.1f, whiteGhostSize);
-        float targetMushroomHeight = whiteGhostHeight * mushroomToGhostHeight;
-        float mushroomScale = mushroomHeight > 0.001f
-            ? targetMushroomHeight / mushroomHeight
-            : targetMushroomHeight;
+        float leakRatio = Mathf.Clamp01(
+            ghostsReachedGrandpaThisWave / (float)spawnedCount);
+        float defenceQuality = 1f - leakRatio;
 
-        // Each ghost type scatters the exact number of individual pickups
-        // assigned to its reward tier.
-        for (int i = 0; i < amount; i++)
-        {
-            Vector2 scatter = amount == 1
-                ? Vector2.zero
-                : new Vector2((i - 1) * 0.28f, (i % 2) * 0.12f);
+        int baseReward = Mathf.Max(0, waveRewardBaseMushrooms) +
+            Mathf.RoundToInt(Mathf.Max(0, waveNumber - 1) * waveRewardGrowthPerWave);
+        float rewardMultiplier = Mathf.Lerp(
+            poorDefenseRewardMultiplier,
+            Mathf.Max(poorDefenseRewardMultiplier, perfectDefenseRewardMultiplier),
+            defenceQuality);
+        int reward = Mathf.Max(1, Mathf.RoundToInt(baseReward * rewardMultiplier));
 
-            GameObject drop = new GameObject("Выпавший грибочек");
-            drop.transform.position = position +
-                new Vector3(scatter.x, 0.12f + scatter.y, 0f);
-            drop.transform.localScale = Vector3.one * mushroomScale;
+        mushrooms += reward;
 
-            SpriteRenderer renderer = drop.AddComponent<SpriteRenderer>();
-            renderer.sprite = mushroomSprite;
-            renderer.sortingLayerName = "Default";
-            renderer.sortingOrder = 35;
+        string grade = leakRatio <= 0.001f
+            ? "Идеальная оборона!"
+            : leakRatio <= 0.10f
+                ? "Отличная оборона!"
+                : leakRatio <= 0.25f
+                    ? "Хорошая оборона."
+                    : leakRatio <= 0.45f
+                        ? "Были прорывы."
+                        : "Тяжёлая волна.";
 
-            CircleCollider2D trigger = drop.AddComponent<CircleCollider2D>();
-            trigger.isTrigger = true;
-            trigger.radius = 0.24f;
+        statusMessage = "Волна " + waveNumber + " отбита! +" +
+            reward + " грибочков. " + grade;
+        statusUntil = Time.time + 4f;
 
-            Rigidbody2D body = drop.AddComponent<Rigidbody2D>();
-            body.bodyType = RigidbodyType2D.Kinematic;
-            body.gravityScale = 0f;
-
-            drop.AddComponent<TowerDefenceMushroomPickup>()
-                .Initialize(this, 20f, 1);
-        }
+        Debug.Log(
+            "Tower Defence reward: wave " + waveNumber +
+            ", escaped " + ghostsReachedGrandpaThisWave + "/" + spawnedCount +
+            ", leak ratio " + leakRatio.ToString("0.00") +
+            ", mushrooms +" + reward,
+            this);
     }
 
     private void CreateWaveRewardDrop(int waveNumber)
@@ -1804,7 +1777,7 @@ public class TowerDefenceManager : MonoBehaviour
             "• Призраки идут по дорожке к деду. Если доберутся — отнимут у него здоровье.\n\n" +
             "• Нажми на свободную клетку рядом с дорожкой, чтобы построить башню.\n\n" +
             "• Обычная башня стоит 3 грибочка, пулемётная — 5, пушечная — 8.\n\n" +
-            "• Белый призрак даёт 1 грибочек, синий — 2, красный — 3, чёрный — 5, босс — 10.\n\n" +
+            "• После каждой волны начисляются грибочки: чем меньше призраков дошло до дедушки, тем выше награда.\n\n" +
             "• Нажми на башню, чтобы увидеть её радиус, продать или улучшить.\n\n" +
             "• Улучшение повышает урон и дальность. Количество и скорость появления врагов меняются по итогам волны.\n\n" +
             "• Всего 15 волн. Первая начнётся через 30 секунд; между волнами — 15 секунд.",
