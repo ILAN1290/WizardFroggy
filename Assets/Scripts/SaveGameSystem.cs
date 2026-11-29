@@ -8,6 +8,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using UnityEngine.Events;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
 using TMPro;
 
 public class SaveGameSystem : MonoBehaviour
@@ -357,9 +358,34 @@ public class SaveGameSystem : MonoBehaviour
             {
                 GameObject eventObject = new GameObject("Save UI EventSystem");
                 persistentEventSystem = eventObject.AddComponent<EventSystem>();
-                eventObject.AddComponent<StandaloneInputModule>();
                 DontDestroyOnLoad(eventObject);
             }
+        }
+
+        if (persistentEventSystem == null)
+        {
+            Debug.LogError("SaveGameSystem: не удалось создать EventSystem.");
+            return;
+        }
+
+        // The Intro scene used to contain both StandaloneInputModule and
+        // InputSystemUIInputModule on one EventSystem. They compete for UI
+        // events in builds. Keep exactly one input module: the Input System one.
+        InputSystemUIInputModule inputModule =
+            persistentEventSystem.GetComponent<InputSystemUIInputModule>();
+        if (inputModule == null)
+            inputModule = persistentEventSystem.gameObject.AddComponent<InputSystemUIInputModule>();
+
+        BaseInputModule[] modules =
+            persistentEventSystem.GetComponents<BaseInputModule>();
+        for (int i = 0; i < modules.Length; i++)
+        {
+            BaseInputModule module = modules[i];
+            if (module == null || module == inputModule)
+                continue;
+
+            module.enabled = false;
+            Destroy(module);
         }
 
         for (int i = 0; i < systems.Length; i++)
@@ -1291,14 +1317,43 @@ public class SaveGameSystem : MonoBehaviour
 
     private SaveSlotData ReadSlot(int index)
     {
-        if (index < 0 || index >= SlotCount) return new SaveSlotData();
-        string json = PlayerPrefs.GetString(GetSlotKey(index), "");
-        if (string.IsNullOrEmpty(json)) return new SaveSlotData();
+        if (index < 0 || index >= SlotCount)
+            return new SaveSlotData();
 
-        SaveSlotData data = JsonUtility.FromJson<SaveSlotData>(json);
-        if (data == null) return new SaveSlotData();
-        if (data.inventory == null) data.inventory = new List<InventoryEntry>();
-        return data;
+        string json = PlayerPrefs.GetString(GetSlotKey(index), "");
+        if (string.IsNullOrEmpty(json))
+            return new SaveSlotData();
+
+        try
+        {
+            SaveSlotData data = JsonUtility.FromJson<SaveSlotData>(json);
+            if (data == null)
+                return new SaveSlotData();
+
+            if (data.inventory == null)
+                data.inventory = new List<InventoryEntry>();
+
+            // Ignore impossible metadata instead of letting a malformed or
+            // obsolete save break the entire load screen.
+            data.resumeStage = Mathf.Clamp(data.resumeStage, 0, 3);
+            data.progressPercent = Mathf.Clamp(data.progressPercent, 0, 100);
+            data.mushrooms = Mathf.Max(0, data.mushrooms);
+            data.highestUnlockedFloor = Mathf.Clamp(data.highestUnlockedFloor, 1, 4);
+            data.inventory.RemoveAll(entry =>
+                entry == null || entry.count <= 0 ||
+                entry.slot < 0 || entry.slot >= InventorySize ||
+                string.IsNullOrEmpty(entry.itemId));
+
+            return data;
+        }
+        catch (Exception exception)
+        {
+            Debug.LogError(
+                "SaveGameSystem: слот " + (index + 1) +
+                " содержит повреждённые данные. Он будет показан как пустой. " +
+                exception.Message);
+            return new SaveSlotData();
+        }
     }
 
     private static string GetSlotKey(int index)
