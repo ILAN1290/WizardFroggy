@@ -18501,6 +18501,11 @@ MonoBehaviour:
   bossGhostHealth: 10000
   bossGhostSpeed: 0.33
   bossGhostSize: 2.2
+  whiteGhostMushroomReward: 1
+  blueGhostMushroomReward: 2
+  redGhostMushroomReward: 3
+  blackGhostMushroomReward: 5
+  bossGhostMushroomReward: 10
   machineGunStats:
     mushroomCost: 5
     damage: 2.5
