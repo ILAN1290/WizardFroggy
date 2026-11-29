@@ -67,8 +67,9 @@ public class TowerDefenceManager : MonoBehaviour
     [SerializeField] private Sprite sellTowerIconSprite;
     [SerializeField] private Sprite upgradeTowerIconSprite;
     [SerializeField] private Sprite skipWaveIconSprite;
-    [SerializeField, Range(0.1f, 1f)] private float mushroomToGhostHeight = 0.5f;
-    [SerializeField, Min(0)] private int startingMushrooms = 5;
+    [Header("Экран поражения")]
+    [SerializeField] private GameObject deathMenu;
+    [SerializeField, Min(0)] private int startingMushrooms = 15;
     [SerializeField] private Item[] waveRewardItems = new Item[0];
     [SerializeField, Range(0f, 1f)] private float waveRewardDropChance = 0.7f;
     [SerializeField] private TMP_FontAsset uiFontAsset;
@@ -78,46 +79,56 @@ public class TowerDefenceManager : MonoBehaviour
     [SerializeField, Min(0f)] private float grandpaPotionHealAmount = 15f;
 
     [Header("Параметры призраков")]
-    [SerializeField, Min(1f)] private float whiteGhostHealth = 40f;
-    [SerializeField, Min(0.05f)] private float whiteGhostSpeed = 0.72f;
+    [SerializeField, Min(1f)] private float whiteGhostHealth = 60f;
+    [SerializeField, Min(0.05f)] private float whiteGhostSpeed = 0.85f;
     [SerializeField, Min(0.1f)] private float whiteGhostSize = 0.72f;
-    [SerializeField, Min(1f)] private float blueGhostHealth = 40f;
-    [SerializeField, Min(1f)] private float blueGhostSpeedMultiplier = 2f;
+    [SerializeField, Min(1f)] private float blueGhostHealth = 75f;
+    [SerializeField, Min(1f)] private float blueGhostSpeedMultiplier = 1.5f;
     [SerializeField, Min(0.1f)] private float blueGhostSize = 0.88f;
-    [SerializeField, Min(1f)] private float redGhostHealth = 120f;
+    [SerializeField, Min(1f)] private float redGhostHealth = 140f;
     [SerializeField, Min(0.1f)] private float redGhostSpeedMultiplier = 1f;
     [SerializeField, Min(0.1f)] private float redGhostSize = 1.05f;
-    [SerializeField, Min(1f)] private float blackGhostHealth = 180f;
-    [SerializeField, Min(0.1f)] private float blackGhostSpeedMultiplier = 0.8f;
+    [SerializeField, Min(1f)] private float blackGhostHealth = 260f;
+    [SerializeField, Min(0.1f)] private float blackGhostSpeedMultiplier = 0.75f;
     [SerializeField, Min(0.1f)] private float blackGhostSize = 1.15f;
     [SerializeField, Min(1f)] private float bossGhostHealth = 10000f;
-    [SerializeField, Min(0.05f)] private float bossGhostSpeed = 0.33f;
+    [SerializeField, Min(0.05f)] private float bossGhostSpeed = 0.45f;
     [SerializeField, Min(0.1f)] private float bossGhostSize = 2.2f;
+
+    [Header("Награда за отбитую волну")]
+    [SerializeField, Min(0)] private int waveRewardBaseMushrooms = 6;
+    [SerializeField, Min(0f)] private float waveRewardGrowthPerWave = 0.8f;
+    [SerializeField, Range(0.1f, 1f)] private float poorDefenseRewardMultiplier = 0.8f;
+    [SerializeField, Min(1f)] private float perfectDefenseRewardMultiplier = 1.75f;
 
     [Header("Параметры башен")]
     [SerializeField] private TowerDefenceTowerStats machineGunStats = new TowerDefenceTowerStats
     {
-        mushroomCost = 2, damage = 2.2f, attackInterval = 0.28f,
+        mushroomCost = 5, damage = 3f, attackInterval = 0.30f,
         range = 2.325f, projectileSpeed = 7f, projectileSize = 0.105f
     };
     [SerializeField] private TowerDefenceTowerStats standardStats = new TowerDefenceTowerStats
     {
-        mushroomCost = 1, damage = 5f, attackInterval = 0.88f,
+        mushroomCost = 3, damage = 8f, attackInterval = 0.90f,
         range = 1.575f, projectileSpeed = 5.4f, projectileSize = 0.14f
     };
     [SerializeField] private TowerDefenceTowerStats cannonStats = new TowerDefenceTowerStats
     {
-        mushroomCost = 4, damage = 18f, attackInterval = 1.5f,
+        mushroomCost = 8, damage = 22f, attackInterval = 1.5f,
         range = 1.375f, projectileSpeed = 4.8f, projectileSize = 0.19f,
-        splashRadius = 0.625f
+        splashRadius = 0.70f
     };
     [SerializeField, Min(1)] private int maximumTowerLevel = 4;
     [SerializeField, Min(0f)] private float upgradeDamagePerLevel = 0.25f;
     [SerializeField, Min(0f)] private float upgradeRangePerLevel = 0.11f;
 
     [Header("Волны и подготовка")]
+    [Tooltip("При включении Tower Defence будет полностью завершён сразу после загрузки сцены. Используй для проверки экрана сохранения.")]
+    [SerializeField] private bool completeStageImmediatelyOnStart;
     [SerializeField, Min(0f)] private float firstWaveDelay = 30f;
     [SerializeField, Min(0f)] private float betweenWaveDelay = 15f;
+    [Tooltip("Дополнительная задержка перед показом экрана завершения. Сам экран отображается 5 секунд в SaveGameSystem.")]
+    [SerializeField, Min(0f)] private float stageCompletionMenuDelay = 0f;
     [SerializeField] private string[] grandpaPhrases =
     {
         "НЕ ШУМИТЕ, ПРОКАЗНИКИ!",
@@ -159,6 +170,7 @@ public class TowerDefenceManager : MonoBehaviour
     private bool instructionsOpen;
     private bool gameStarted;
     private bool gameOver;
+    private bool deathScreenShown;
     private bool victory;
     private string grandpaPhrase = "";
     private float phraseUntil;
@@ -180,6 +192,11 @@ public class TowerDefenceManager : MonoBehaviour
     private Texture2D runtimeSellIconTexture;
     private Texture2D runtimeUpgradeIconTexture;
     private bool wavesFinished;
+    private bool completionTransitionStarted;
+    private int ghostsReachedGrandpaThisWave;
+    private float nextWaveEnemyMultiplier = 1f;
+    // Values above 1 spawn enemies more frequently; below 1 gives the player more time.
+    private float nextWaveSpawnPaceMultiplier = 1f;
     private AudioSource soundSource;
     private AudioSource ambientSource;
     private Canvas grandpaHealthCanvas;
@@ -194,6 +211,8 @@ public class TowerDefenceManager : MonoBehaviour
 
     public bool IsGameSessionRunning =>
         (gameStarted || instructionsOpen) && !gameOver && !victory;
+    public bool AreWavesFinished => wavesFinished;
+    public bool CompleteStageImmediatelyOnStart => completeStageImmediatelyOnStart;
     public bool IsGameOver => gameOver || victory;
     public float TowerSpeedMultiplier =>
         Time.time < speedPotionUntil ? speedPotionMultiplier : 1f;
@@ -349,7 +368,40 @@ public class TowerDefenceManager : MonoBehaviour
 
         totalSpawnedGhosts = 0;
         completedWaves = 0;
+        nextWaveEnemyMultiplier = 1f;
+        nextWaveSpawnPaceMultiplier = 1f;
         StartCoroutine(ShowInstructionsAndRun());
+    }
+
+    public void CompleteStageImmediately()
+    {
+        if (!completeStageImmediatelyOnStart || gameOver || victory ||
+            completionTransitionStarted)
+            return;
+
+        if (waveSpawner == null)
+            waveSpawner = GetComponent<TowerDefenceWaveSpawner>();
+
+        if (waveSpawner == null || waveSpawner.TotalWaves <= 0)
+        {
+            Debug.LogError(
+                "Tower Defence: мгновенное завершение невозможно — волны не настроены.",
+                this);
+            return;
+        }
+
+        completedWaves = waveSpawner.TotalWaves;
+        wavesFinished = true;
+        gameStarted = false;
+        instructionsOpen = false;
+        countdownActive = false;
+        waveLoopRunning = false;
+        statusMessage = string.Empty;
+        statusUntil = 0f;
+        ClearRangePreview();
+        ClearBuildCellHighlights();
+
+        CompleteAfterDoor();
     }
 
     private IEnumerator ShowInstructionsAndRun()
@@ -384,8 +436,11 @@ public class TowerDefenceManager : MonoBehaviour
 
         for (int wave = 1; wave <= totalWaves; wave++)
         {
-            int expectedGhosts = waveSpawner.GetEnemyCountForWave(wave) +
-                (wave == 15 ? 1 : 0);
+            float waveEnemyMultiplier = nextWaveEnemyMultiplier;
+            float waveSpawnPaceMultiplier = nextWaveSpawnPaceMultiplier;
+            ghostsReachedGrandpaThisWave = 0;
+            int expectedGhosts = waveSpawner.GetEnemyCountForWave(
+                wave, waveEnemyMultiplier) + (wave == 15 ? 1 : 0);
             if (expectedGhosts <= 0)
             {
                 ReportWaveSetupFailure(
@@ -412,7 +467,9 @@ public class TowerDefenceManager : MonoBehaviour
             PlaySound(waveStartSound, 0.55f);
 
             int spawnedBeforeWave = totalSpawnedGhosts;
-            yield return StartCoroutine(waveSpawner.SpawnWave(wave, this));
+            yield return StartCoroutine(
+                waveSpawner.SpawnWave(
+                    wave, this, waveEnemyMultiplier, waveSpawnPaceMultiplier));
 
             if (gameOver)
             {
@@ -447,6 +504,8 @@ public class TowerDefenceManager : MonoBehaviour
             }
 
             completedWaves = wave;
+            UpdateAdaptiveWaveDifficulty(wave, actuallySpawned);
+            GrantWaveMushroomReward(wave, actuallySpawned);
             CreateWaveRewardDrop(wave);
 
             if (wave < totalWaves)
@@ -481,6 +540,71 @@ public class TowerDefenceManager : MonoBehaviour
         }
 
         waveLoopRunning = false;
+    }
+
+    private void UpdateAdaptiveWaveDifficulty(int completedWave, int spawnedCount)
+    {
+        if (spawnedCount <= 0)
+            return;
+
+        float leakRatio = Mathf.Clamp01(
+            ghostsReachedGrandpaThisWave / (float)spawnedCount);
+        float previousCountMultiplier = nextWaveEnemyMultiplier;
+        float previousSpawnPaceMultiplier = nextWaveSpawnPaceMultiplier;
+
+        // A high leak ratio lowers both enemy quantity and arrival pace.
+        // A clean defence gradually increases both pressure dimensions.
+        if (leakRatio >= 0.35f)
+        {
+            nextWaveEnemyMultiplier -= 0.14f;
+            nextWaveSpawnPaceMultiplier -= 0.12f;
+        }
+        else if (leakRatio >= 0.22f)
+        {
+            nextWaveEnemyMultiplier -= 0.09f;
+            nextWaveSpawnPaceMultiplier -= 0.08f;
+        }
+        else if (leakRatio >= 0.10f)
+        {
+            nextWaveEnemyMultiplier -= 0.04f;
+            nextWaveSpawnPaceMultiplier -= 0.04f;
+        }
+        else if (leakRatio <= 0.02f)
+        {
+            nextWaveEnemyMultiplier += 0.08f;
+            nextWaveSpawnPaceMultiplier += 0.08f;
+        }
+        else if (leakRatio <= 0.06f)
+        {
+            nextWaveEnemyMultiplier += 0.03f;
+            nextWaveSpawnPaceMultiplier += 0.04f;
+        }
+
+        nextWaveEnemyMultiplier = Mathf.Clamp(
+            nextWaveEnemyMultiplier, 0.70f, 1.35f);
+        nextWaveSpawnPaceMultiplier = Mathf.Clamp(
+            nextWaveSpawnPaceMultiplier, 0.70f, 1.35f);
+
+        string countAdjustment = nextWaveEnemyMultiplier > previousCountMultiplier + 0.001f
+            ? "количество вырастет"
+            : nextWaveEnemyMultiplier < previousCountMultiplier - 0.001f
+                ? "количество уменьшится"
+                : "количество сохранится";
+        string paceAdjustment = nextWaveSpawnPaceMultiplier > previousSpawnPaceMultiplier + 0.001f
+            ? "появление ускорится"
+            : nextWaveSpawnPaceMultiplier < previousSpawnPaceMultiplier - 0.001f
+                ? "появление замедлится"
+                : "темп появления сохранится";
+
+        ShowStatus(
+            "Следующая волна: " + countAdjustment + ", " + paceAdjustment + ".");
+        Debug.Log(
+            "Tower Defence DDA: волна " + completedWave +
+            ", прорвалось " + ghostsReachedGrandpaThisWave + "/" + spawnedCount +
+            " (" + Mathf.RoundToInt(leakRatio * 100f) + "%), " +
+            "количество x" + nextWaveEnemyMultiplier.ToString("0.00") +
+            ", темп появления x" + nextWaveSpawnPaceMultiplier.ToString("0.00"),
+            this);
     }
 
     private void ReportWaveSetupFailure(string message)
@@ -580,72 +704,196 @@ public class TowerDefenceManager : MonoBehaviour
 
     public void OnGhostDefeated(TowerDefenceGhost ghost, Vector3 position)
     {
+        // Individual enemies no longer pay currency. Mushrooms are granted once
+        // after the full wave, based on the percentage of ghosts that leaked.
         activeGhosts.Remove(ghost);
-        int mushroomReward = ghost != null &&
-            ghost.Type == TowerDefenceGhostType.Boss ? 3 : 1;
-        CreateMushroomDrop(position, mushroomReward);
-        ShowStatus(mushroomReward > 1
-            ? "Золотой босс повержен! Выпало 3 грибочка!"
-            : "Выпал грибочек — подбери его!");
     }
 
     public void OnGhostReachedGrandpa(TowerDefenceGhost ghost, float remainingHealth)
     {
         activeGhosts.Remove(ghost);
+        ghostsReachedGrandpaThisWave++;
         float damage = Mathf.Max(0f, remainingHealth);
         grandpaHealth = Mathf.Max(0f, grandpaHealth - damage);
+        UpdateGrandpaHealthWorldCanvas();
         ShowStatus("Призрак добрался до деда: -" + Mathf.CeilToInt(damage) + " HP");
 
-        if (grandpaHealth <= 0f)
+        if (grandpaHealth <= 0f && !deathScreenShown)
         {
             gameOver = true;
-            statusMessage = "Дедушка пал... Оборона прорвана";
-            statusUntil = float.MaxValue;
+            gameStarted = false;
+            countdownActive = false;
+            buildMenuOpen = false;
+            selectedTower = null;
+            ClearRangePreview();
+            ClearBuildCellHighlights();
+
+            ShowGrandpaDeathScreen();
         }
     }
 
-    private void CreateMushroomDrop(Vector3 position, int amount)
+    private void ShowGrandpaDeathScreen()
     {
-        if (mushroomSprite == null)
+        if (deathScreenShown)
             return;
 
-        amount = Mathf.Max(1, amount);
-        float mushroomHeight = mushroomSprite.bounds.size.y;
-        float whiteGhostHeight = 0.72f * Mathf.Max(0.1f, whiteGhostSize);
-        float targetMushroomHeight = whiteGhostHeight * mushroomToGhostHeight;
-        float mushroomScale = mushroomHeight > 0.001f
-            ? targetMushroomHeight / mushroomHeight
-            : targetMushroomHeight;
+        deathScreenShown = true;
+        statusMessage = string.Empty;
+        statusUntil = 0f;
+        grandpaPhrase = string.Empty;
+        phraseUntil = 0f;
+        gameStarted = false;
+        instructionsOpen = false;
+        countdownActive = false;
+        buildMenuOpen = false;
+        selectedTower = null;
+        ClearRangePreview();
+        ClearBuildCellHighlights();
 
-        // Bosses visibly scatter three separate mushrooms rather than a single
-        // pickup that only increments the balance by three.
-        for (int i = 0; i < amount; i++)
+        // Stop remaining enemies so their world-space HP labels are not
+        // left visible behind the defeat menu.
+        for (int i = activeGhosts.Count - 1; i >= 0; i--)
         {
-            Vector2 scatter = amount == 1
-                ? Vector2.zero
-                : new Vector2((i - 1) * 0.28f, (i % 2) * 0.12f);
+            TowerDefenceGhost ghost = activeGhosts[i];
+            if (ghost == null)
+                continue;
 
-            GameObject drop = new GameObject("Выпавший грибочек");
-            drop.transform.position = position +
-                new Vector3(scatter.x, 0.12f + scatter.y, 0f);
-            drop.transform.localScale = Vector3.one * mushroomScale;
-
-            SpriteRenderer renderer = drop.AddComponent<SpriteRenderer>();
-            renderer.sprite = mushroomSprite;
-            renderer.sortingLayerName = "Default";
-            renderer.sortingOrder = 35;
-
-            CircleCollider2D trigger = drop.AddComponent<CircleCollider2D>();
-            trigger.isTrigger = true;
-            trigger.radius = 0.24f;
-
-            Rigidbody2D body = drop.AddComponent<Rigidbody2D>();
-            body.bodyType = RigidbodyType2D.Kinematic;
-            body.gravityScale = 0f;
-
-            drop.AddComponent<TowerDefenceMushroomPickup>()
-                .Initialize(this, 20f, 1);
+            ghost.enabled = false;
+            Destroy(ghost.gameObject);
         }
+        activeGhosts.Clear();
+
+        // DeathMenu is inactive until defeat. Prefer the Inspector reference,
+        // then search inactive objects in the current scene as a safe fallback.
+        GameObject menu = deathMenu;
+        if (menu == null)
+        {
+            GameObject[] sceneObjects = Resources.FindObjectsOfTypeAll<GameObject>();
+            for (int i = 0; i < sceneObjects.Length; i++)
+            {
+                GameObject candidate = sceneObjects[i];
+                if (candidate != null &&
+                    candidate.scene == gameObject.scene &&
+                    candidate.name == "DeathMenu")
+                {
+                    menu = candidate;
+                    break;
+                }
+            }
+        }
+
+        if (menu == null)
+        {
+            Debug.LogError("Tower Defence: в сцене не найден объект DeathMenu.", this);
+            Time.timeScale = 0f;
+            return;
+        }
+
+        // Give DeathMenu its own full-screen Overlay canvas. This lets it
+        // render above the scene HUD while the old scene canvas is hidden.
+        GameObject overlayObject = new GameObject(
+            "Tower Defence Defeat Overlay",
+            typeof(RectTransform),
+            typeof(Canvas),
+            typeof(CanvasScaler),
+            typeof(GraphicRaycaster));
+
+        RectTransform overlayRect = overlayObject.GetComponent<RectTransform>();
+        overlayRect.anchorMin = Vector2.zero;
+        overlayRect.anchorMax = Vector2.one;
+        overlayRect.offsetMin = Vector2.zero;
+        overlayRect.offsetMax = Vector2.zero;
+        overlayRect.localScale = Vector3.one;
+
+        Canvas overlayCanvas = overlayObject.GetComponent<Canvas>();
+        overlayCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        overlayCanvas.overrideSorting = true;
+        overlayCanvas.sortingOrder = short.MaxValue;
+
+        CanvasScaler scaler = overlayObject.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 1f;
+
+        // DeathMenu is authored as a stretched child of the scene canvas;
+        // the same anchors fill the new overlay canvas exactly.
+        menu.transform.SetParent(overlayObject.transform, false);
+        RectTransform menuRect = menu.GetComponent<RectTransform>();
+        if (menuRect != null)
+        {
+            menuRect.anchorMin = Vector2.zero;
+            menuRect.anchorMax = Vector2.one;
+            menuRect.offsetMin = Vector2.zero;
+            menuRect.offsetMax = Vector2.zero;
+            menuRect.anchoredPosition = Vector2.zero;
+            menuRect.localScale = Vector3.one;
+        }
+
+        // Disable every other Canvas in this scene. The defeat menu and any
+        // canvases nested inside it remain active and interactive.
+        Canvas[] sceneCanvases = Resources.FindObjectsOfTypeAll<Canvas>();
+        for (int i = 0; i < sceneCanvases.Length; i++)
+        {
+            Canvas canvas = sceneCanvases[i];
+            if (canvas == null ||
+                canvas == overlayCanvas ||
+                canvas.gameObject.scene != gameObject.scene ||
+                canvas.transform.IsChildOf(menu.transform))
+                continue;
+
+            canvas.enabled = false;
+            GraphicRaycaster oldRaycaster = canvas.GetComponent<GraphicRaycaster>();
+            if (oldRaycaster != null)
+                oldRaycaster.enabled = false;
+        }
+
+        Cursor.visible = true;
+        Cursor.lockState = CursorLockMode.None;
+        menu.SetActive(true);
+
+        // No black fade or extra defeat caption: only the existing defeat UI.
+        Time.timeScale = 0f;
+    }
+
+    private void GrantWaveMushroomReward(int waveNumber, int spawnedCount)
+    {
+        if (spawnedCount <= 0)
+            return;
+
+        float leakRatio = Mathf.Clamp01(
+            ghostsReachedGrandpaThisWave / (float)spawnedCount);
+        float defenceQuality = 1f - leakRatio;
+
+        int baseReward = Mathf.Max(0, waveRewardBaseMushrooms) +
+            Mathf.RoundToInt(Mathf.Max(0, waveNumber - 1) * waveRewardGrowthPerWave);
+        float rewardMultiplier = Mathf.Lerp(
+            poorDefenseRewardMultiplier,
+            Mathf.Max(poorDefenseRewardMultiplier, perfectDefenseRewardMultiplier),
+            defenceQuality);
+        int reward = Mathf.Max(1, Mathf.RoundToInt(baseReward * rewardMultiplier));
+
+        mushrooms += reward;
+
+        string grade = leakRatio <= 0.001f
+            ? "Идеальная оборона!"
+            : leakRatio <= 0.10f
+                ? "Отличная оборона!"
+                : leakRatio <= 0.25f
+                    ? "Хорошая оборона."
+                    : leakRatio <= 0.45f
+                        ? "Были прорывы."
+                        : "Тяжёлая волна.";
+
+        statusMessage = "Волна " + waveNumber + " отбита! +" +
+            reward + " грибочков. " + grade;
+        statusUntil = Time.time + 4f;
+
+        Debug.Log(
+            "Tower Defence reward: wave " + waveNumber +
+            ", escaped " + ghostsReachedGrandpaThisWave + "/" + spawnedCount +
+            ", leak ratio " + leakRatio.ToString("0.00") +
+            ", mushrooms +" + reward,
+            this);
     }
 
     private void CreateWaveRewardDrop(int waveNumber)
@@ -710,14 +958,41 @@ public class TowerDefenceManager : MonoBehaviour
 
     public void CompleteAfterDoor()
     {
-        if (gameOver || victory || !wavesFinished)
+        if (gameOver || victory || completionTransitionStarted)
             return;
 
+        if (!wavesFinished)
+        {
+            Debug.LogWarning(
+                "Tower Defence: игрок коснулся двери, но все волны ещё не завершены.",
+                this);
+            return;
+        }
+
+        completionTransitionStarted = true;
         victory = true;
-        statusMessage = "Этап пройден!";
+        statusMessage = "ЭТАП ПРОЙДЕН!";
         statusUntil = float.MaxValue;
+        StartCoroutine(OpenSaveMenuAfterStageCompletion());
+    }
+
+    private IEnumerator OpenSaveMenuAfterStageCompletion()
+    {
+        // Use unscaled time so this remains reliable even if another system
+        // pauses gameplay while the completion message is displayed.
+        if (stageCompletionMenuDelay > 0f)
+            yield return new WaitForSecondsRealtime(stageCompletionMenuDelay);
+
         if (SaveGameSystem.Instance != null)
+        {
             SaveGameSystem.Instance.ShowTowerDefenceTransition();
+        }
+        else
+        {
+            Debug.LogError(
+                "Tower Defence: SaveGameSystem отсутствует — меню сохранения не удалось открыть.",
+                this);
+        }
     }
 
     public TowerDefenceGhost FindBestTarget(Vector3 towerPosition, float range)
@@ -883,6 +1158,7 @@ public class TowerDefenceManager : MonoBehaviour
 
         grandpaHealth = Mathf.Min(
             grandpaMaximumHealth, grandpaHealth + grandpaPotionHealAmount);
+        UpdateGrandpaHealthWorldCanvas();
         ShowStatus("Дедушка восстановил " +
             Mathf.CeilToInt(grandpaPotionHealAmount) + " HP");
         return true;
@@ -996,48 +1272,29 @@ public class TowerDefenceManager : MonoBehaviour
 
     private bool CanPlaceTowerAt(Vector3Int cell)
     {
-        // Башни можно ставить только внутри границ игровой площадки,
-        // не за боковыми стенами и не за верхней/нижней перегородками.
+        // Строительство доступно только внутри игровой площадки.
         if (cell.x < -8 || cell.x > 7 || cell.y < -5 || cell.y > 0)
             return false;
 
+        // Нельзя строить на самой дорожке или занимать уже занятую клетку.
         if (roadCells.Contains(cell) || occupiedCells.Contains(cell))
             return false;
 
-        // Правило строительства фиксированное: только клетки той же сетки,
-        // что и стартовая башня. Не допускается ряд соседних клеток.
-        const int starterX = 5;
-        const int starterY = -1;
-        if (((cell.x + cell.y) & 1) != ((starterX + starterY) & 1))
-            return false;
-
-        Vector2 centre = new Vector2(cell.x + 0.5f, cell.y + 0.5f);
-        bool nearRoad = false;
+        // Башня должна стоять на соседней клетке дорожки.
+        // Соседство считается по общей стороне, а не по диагональному касанию.
+        bool adjacentToRoad = false;
         foreach (Vector3Int roadCell in roadCells)
         {
-            Vector2 roadCentre = new Vector2(roadCell.x + 0.5f, roadCell.y + 0.5f);
-            float distance = Vector2.Distance(centre, roadCentre);
-            if (distance >= 1.25f && distance <= 2.4f)
+            int dx = Mathf.Abs(cell.x - roadCell.x);
+            int dy = Mathf.Abs(cell.y - roadCell.y);
+            if (dx + dy == 1)
             {
-                nearRoad = true;
+                adjacentToRoad = true;
                 break;
             }
         }
-        if (!nearRoad)
-            return false;
 
-        for (int i = 0; i < towers.Count; i++)
-        {
-            TowerDefenceTower tower = towers[i];
-            if (tower == null)
-                continue;
-            // Запас в 2 клетки не допускает установку башен рядом,
-            // включая диагональные соседние позиции.
-            if (Vector2.Distance(centre, tower.transform.position) < 1.9f)
-                return false;
-        }
-
-        return true;
+        return adjacentToRoad;
     }
 
     private void SelectTower(TowerDefenceTower tower)
@@ -1256,6 +1513,11 @@ public class TowerDefenceManager : MonoBehaviour
 
     private void OnGUI()
     {
+        // Stage completion is rendered by SaveGameSystem's fullscreen overlay.
+        // Do not keep the old HUD or a second victory message behind it.
+        if (deathScreenShown || completionTransitionStarted)
+            return;
+
         // Keep the health overlay behind inventory/build overlays.
         if (!gameStarted && !instructionsOpen && string.IsNullOrEmpty(statusMessage))
             return;
@@ -1355,24 +1617,16 @@ public class TowerDefenceManager : MonoBehaviour
 
     private void UpdateBuildCellHighlights()
     {
-        const int starterX = 5;
-        const int starterY = -1;
         HashSet<Vector3Int> desired = new HashSet<Vector3Int>();
 
-        // Все клетки под башнями, в том числе под бесплатной стартовой,
-        // считаются занятыми и остаются светлыми. В список попадают только
-        // клетки, на которых CanPlaceTowerAt разрешает новую башню.
+        // Подсвечиваем все свободные клетки, соседние с дорожкой.
+        // Башни могут стоять вплотную друг к другу, поэтому шахматного
+        // ограничения между строительными клетками больше нет.
         for (int y = -5; y <= 0; y++)
         {
             for (int x = -8; x <= 7; x++)
             {
                 Vector3Int cell = new Vector3Int(x, y, 0);
-                // Клетка бывшей бесплатной башни не исключается: она проверяется
-                // и затемняется наравне со всеми остальными доступными клетками.
-                // Сетка размещения строго шахматная: между доступными клетками
-                // всегда остаётся минимум одна недоступная клетка.
-                if (((cell.x + cell.y) & 1) != ((starterX + starterY) & 1))
-                    continue;
                 if (CanPlaceTowerAt(cell))
                     desired.Add(cell);
             }
@@ -1466,8 +1720,13 @@ public class TowerDefenceManager : MonoBehaviour
         fillRect.offsetMin = new Vector2(4f, 4f);
         fillRect.offsetMax = new Vector2(-4f, -4f);
         grandpaHealthFill = fillObject.GetComponent<Image>();
+        // Filled Image без Sprite не строит заполненную геометрию в UI,
+        // поэтому задаём белый runtime-sprite и явно инициализируем процент HP.
+        grandpaHealthFill.sprite = GetRuntimeSquareSprite();
         grandpaHealthFill.color = new Color(0.29f, 0.78f, 0.31f, 1f);
         grandpaHealthFill.type = Image.Type.Filled;
+        grandpaHealthFill.fillAmount =
+            Mathf.Clamp01(grandpaHealth / Mathf.Max(1f, grandpaMaximumHealth));
         grandpaHealthFill.fillMethod = Image.FillMethod.Horizontal;
         grandpaHealthFill.fillOrigin = (int)Image.OriginHorizontal.Left;
         grandpaHealthFill.raycastTarget = false;
@@ -1668,9 +1927,10 @@ public class TowerDefenceManager : MonoBehaviour
         GUI.Label(new Rect(page.x + 108f, page.y + 120f, page.width - 216f, 392f),
             "• Призраки идут по дорожке к деду. Если доберутся — отнимут у него здоровье.\n\n" +
             "• Нажми на свободную клетку рядом с дорожкой, чтобы построить башню.\n\n" +
-            "• Обычная башня стоит 1 грибочек, пулемётная — 2, пушечная — 4.\n\n" +
+            "• Обычная башня стоит 3 грибочка, пулемётная — 5, пушечная — 8.\n\n" +
+            "• После каждой волны начисляются грибочки: чем меньше призраков дошло до дедушки, тем выше награда.\n\n" +
             "• Нажми на башню, чтобы увидеть её радиус, продать или улучшить.\n\n" +
-            "• Улучшение увеличивает урон и скорострельность. За каждого призрака выпадает грибочек.\n\n" +
+            "• Улучшение повышает урон и дальность. Количество и скорость появления врагов меняются по итогам волны.\n\n" +
             "• Всего 15 волн. Первая начнётся через 30 секунд; между волнами — 15 секунд.",
             text);
 

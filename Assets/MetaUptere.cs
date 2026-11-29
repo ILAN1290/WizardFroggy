@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using UnityEditor;
 using UnityEngine;
 
@@ -23,6 +24,6 @@ public class UpgradeColliders
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
         Debug.Log("Done!");
-
     }
 }
+#endif

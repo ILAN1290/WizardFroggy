@@ -8,6 +8,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using UnityEngine.Events;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
 using TMPro;
 
 public class SaveGameSystem : MonoBehaviour
@@ -93,6 +94,7 @@ public class SaveGameSystem : MonoBehaviour
     private float previousTimeScale = 1f;
     private bool transitionPaused;
     private bool stageCompletionShowing;
+    private float stageCompletionMessageDuration = 5f;
     private List<InventoryEntry> pendingInventoryRestore;
     private Sprite buttonSprite;
     private Sprite deleteSprite;
@@ -356,9 +358,34 @@ public class SaveGameSystem : MonoBehaviour
             {
                 GameObject eventObject = new GameObject("Save UI EventSystem");
                 persistentEventSystem = eventObject.AddComponent<EventSystem>();
-                eventObject.AddComponent<StandaloneInputModule>();
                 DontDestroyOnLoad(eventObject);
             }
+        }
+
+        if (persistentEventSystem == null)
+        {
+            Debug.LogError("SaveGameSystem: не удалось создать EventSystem.");
+            return;
+        }
+
+        // The Intro scene used to contain both StandaloneInputModule and
+        // InputSystemUIInputModule on one EventSystem. They compete for UI
+        // events in builds. Keep exactly one input module: the Input System one.
+        InputSystemUIInputModule inputModule =
+            persistentEventSystem.GetComponent<InputSystemUIInputModule>();
+        if (inputModule == null)
+            inputModule = persistentEventSystem.gameObject.AddComponent<InputSystemUIInputModule>();
+
+        BaseInputModule[] modules =
+            persistentEventSystem.GetComponents<BaseInputModule>();
+        for (int i = 0; i < modules.Length; i++)
+        {
+            BaseInputModule module = modules[i];
+            if (module == null || module == inputModule)
+                continue;
+
+            module.enabled = false;
+            Destroy(module);
         }
 
         for (int i = 0; i < systems.Length; i++)
@@ -414,7 +441,7 @@ public class SaveGameSystem : MonoBehaviour
             }
             Button loadButtonComponent = loadObject.GetComponent<Button>();
             if (loadButtonComponent != null)
-                loadButtonComponent.onClick.RemoveAllListeners();
+                loadButtonComponent.onClick = new Button.ButtonClickedEvent();
             MainMenuLoadButton loadHandler = loadObject.GetComponent<MainMenuLoadButton>();
             if (loadHandler == null)
                 loadObject.AddComponent<MainMenuLoadButton>();
@@ -562,14 +589,16 @@ public class SaveGameSystem : MonoBehaviour
             "Boss",
             ScreenMode.SaveAfterTowerDefence,
             "Tower Defence пройден!",
-            "Сохраните прохождение в один из трёх слотов или переходите к финальному боссу.");
+            "Сохраните прохождение в один из трёх слотов или переходите к финальному боссу.",
+            5f);
     }
 
     private void BeginStageCompletionTransition(
         string nextStage,
         ScreenMode mode,
         string saveHeading,
-        string saveDescription)
+        string saveDescription,
+        float messageDuration = 5f)
     {
         if (overlayCanvas != null || screenMode != ScreenMode.None)
             return;
@@ -580,6 +609,7 @@ public class SaveGameSystem : MonoBehaviour
         Time.timeScale = 0f;
         screenMode = mode;
         stageCompletionShowing = true;
+        stageCompletionMessageDuration = Mathf.Max(0f, messageDuration);
         StartCoroutine(ShowStageCompletedOverlay(saveHeading, saveDescription));
     }
 
@@ -646,7 +676,10 @@ public class SaveGameSystem : MonoBehaviour
         heading.outlineWidth = 0.18f;
         heading.outlineColor = new Color(0.2f, 0.1f, 0.06f, 1f);
 
-        float fadeDuration = 0.4f;
+        // stageCompletionMessageDuration is the total visible lifetime,
+        // including the fade-in, so a 5-second setting really lasts 5 seconds.
+        float displayDuration = Mathf.Max(0f, stageCompletionMessageDuration);
+        float fadeDuration = Mathf.Min(0.4f, displayDuration);
         float elapsed = 0f;
         while (elapsed < fadeDuration)
         {
@@ -656,7 +689,9 @@ public class SaveGameSystem : MonoBehaviour
         }
         group.alpha = 1f;
 
-        yield return new WaitForSecondsRealtime(5f);
+        float remainingDisplayDuration = Mathf.Max(0f, displayDuration - fadeDuration);
+        if (remainingDisplayDuration > 0f)
+            yield return new WaitForSecondsRealtime(remainingDisplayDuration);
 
         CloseCanvasOnly();
         stageCompletionShowing = false;
@@ -1282,14 +1317,43 @@ public class SaveGameSystem : MonoBehaviour
 
     private SaveSlotData ReadSlot(int index)
     {
-        if (index < 0 || index >= SlotCount) return new SaveSlotData();
-        string json = PlayerPrefs.GetString(GetSlotKey(index), "");
-        if (string.IsNullOrEmpty(json)) return new SaveSlotData();
+        if (index < 0 || index >= SlotCount)
+            return new SaveSlotData();
 
-        SaveSlotData data = JsonUtility.FromJson<SaveSlotData>(json);
-        if (data == null) return new SaveSlotData();
-        if (data.inventory == null) data.inventory = new List<InventoryEntry>();
-        return data;
+        string json = PlayerPrefs.GetString(GetSlotKey(index), "");
+        if (string.IsNullOrEmpty(json))
+            return new SaveSlotData();
+
+        try
+        {
+            SaveSlotData data = JsonUtility.FromJson<SaveSlotData>(json);
+            if (data == null)
+                return new SaveSlotData();
+
+            if (data.inventory == null)
+                data.inventory = new List<InventoryEntry>();
+
+            // Ignore impossible metadata instead of letting a malformed or
+            // obsolete save break the entire load screen.
+            data.resumeStage = Mathf.Clamp(data.resumeStage, 0, 3);
+            data.progressPercent = Mathf.Clamp(data.progressPercent, 0, 100);
+            data.mushrooms = Mathf.Max(0, data.mushrooms);
+            data.highestUnlockedFloor = Mathf.Clamp(data.highestUnlockedFloor, 1, 4);
+            data.inventory.RemoveAll(entry =>
+                entry == null || entry.count <= 0 ||
+                entry.slot < 0 || entry.slot >= InventorySize ||
+                string.IsNullOrEmpty(entry.itemId));
+
+            return data;
+        }
+        catch (Exception exception)
+        {
+            Debug.LogError(
+                "SaveGameSystem: слот " + (index + 1) +
+                " содержит повреждённые данные. Он будет показан как пустой. " +
+                exception.Message);
+            return new SaveSlotData();
+        }
     }
 
     private static string GetSlotKey(int index)

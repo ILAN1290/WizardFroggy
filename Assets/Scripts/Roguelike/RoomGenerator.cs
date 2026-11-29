@@ -180,7 +180,8 @@ public class RoomGenerator : MonoBehaviour
 
     public int GenerateRoom(Transform environmentRoot, Transform enemiesRoot,
         Transform effectsRoot, Transform projectilesRoot, RoguelikeRoomData room,
-        int floorNumber, int floorSeed, RoguelikeSession session)
+        int floorNumber, int floorSeed, RoguelikeSession session,
+        RoguelikeDifficultyProfile difficulty)
     {
         Transform root = environmentRoot;
         occlusionStates.Clear();
@@ -203,7 +204,7 @@ public class RoomGenerator : MonoBehaviour
 
         GetPlayableMetrics(out Vector2 roomCentre, out float roomWidth, out float roomHeight);
         RoguelikeRoomLayout layout = RoguelikeRoomLayoutGenerator.Create(
-            room, floorNumber, floorSeed, roomWidth, roomHeight, roomCentre);
+            room, floorNumber, floorSeed, roomWidth, roomHeight, roomCentre, difficulty);
 
         CreateRoomBoundaries(root, session, room, roomCentre, roomWidth, roomHeight);
 
@@ -216,7 +217,8 @@ public class RoomGenerator : MonoBehaviour
 
         foreach (RoguelikeGhostPlacement ghost in layout.Ghosts)
             SpawnGhost(enemiesRoot, effectsRoot, projectilesRoot, session,
-                floorNumber, ghost.Position, ghost.Melee, ghost.MiniBoss);
+                floorNumber, ghost.Position, ghost.Melee, ghost.MiniBoss,
+                difficulty.EnemyHealthMultiplier, difficulty.EnemyDamageMultiplier);
 
         if (layout.SpawnChest)
         {
@@ -1249,7 +1251,8 @@ public class RoomGenerator : MonoBehaviour
 
     private void SpawnGhost(Transform root, Transform effectsRoot,
         Transform projectilesRoot, RoguelikeSession session, int floor,
-        Vector2 position, bool melee, bool miniBoss = false)
+        Vector2 position, bool melee, bool miniBoss = false,
+        float healthMultiplier = 1f, float damageMultiplier = 1f)
     {
         GameObject ghost = new GameObject(miniBoss ? "Мини-босс • Красный призрак" : melee
             ? "Призрак-библиотекарь" : "Призрак-читатель");
@@ -1306,7 +1309,8 @@ public class RoomGenerator : MonoBehaviour
 
         GhostEnemy enemy = ghost.AddComponent<GhostEnemy>();
         enemy.Initialize(session, floor, melee, miniBoss, ghostAttackSprites,
-            cachedPlayerTransform, effectsRoot, projectilesRoot);
+            cachedPlayerTransform, effectsRoot, projectilesRoot,
+            healthMultiplier, damageMultiplier);
     }
 
     private void SpawnTrap(Transform root, Vector2 position)

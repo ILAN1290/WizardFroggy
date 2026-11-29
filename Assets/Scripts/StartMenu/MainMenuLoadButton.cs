@@ -9,7 +9,7 @@ public class MainMenuLoadButton : MonoBehaviour
         Button button = GetComponent<Button>();
         if (button != null)
         {
-            button.onClick.RemoveAllListeners();
+            button.onClick = new Button.ButtonClickedEvent();
             button.onClick.AddListener(OpenLoadMenu);
         }
 

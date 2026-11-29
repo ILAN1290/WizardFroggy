@@ -21,6 +21,7 @@ public class Parry : MonoBehaviour
     private bool isActive = false;
 
     public bool IsActive => isActive;
+    public int SuccessfulParryCount { get; private set; }
     
     private void Awake()
     {
@@ -86,6 +87,7 @@ public class Parry : MonoBehaviour
 
     private void ApplyParryReward()
     {
+        SuccessfulParryCount++;
         if (playerHealth != null)
             playerHealth.Healing(healingByParry);
 

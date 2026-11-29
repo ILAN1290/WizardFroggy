@@ -56,6 +56,12 @@ public class TowerDefenceGhost : MonoBehaviour
         body.bodyType = RigidbodyType2D.Kinematic;
         body.gravityScale = 0f;
         body.freezeRotation = true;
+        body.simulated = true;
+        // Synchronize the physics body with the spawn point immediately.
+        // Otherwise the first physics tick can read the Rigidbody's old origin
+        // while the Transform already shows the route's actual start.
+        if (route != null && route.Length > 0)
+            body.position = route[0];
 
         CircleCollider2D collider = GetComponent<CircleCollider2D>();
         collider.isTrigger = true;
@@ -95,37 +101,53 @@ public class TowerDefenceGhost : MonoBehaviour
         if (finished || route == null || route.Length == 0 || manager == null)
             return;
 
-        if (waypointIndex >= route.Length)
+        float movementBudget = moveSpeed * Time.fixedDeltaTime;
+
+        // Consume all waypoints reached during this physics step. Setting the
+        // kinematic Rigidbody2D position directly avoids MovePosition getting
+        // stuck when the scene's transform/physics sync is late.
+        while (movementBudget > 0f && waypointIndex < route.Length)
         {
-            ReachGrandpa();
-            return;
-        }
+            Vector2 previous = body != null
+                ? body.position
+                : (Vector2)transform.position;
+            Vector2 target = route[waypointIndex];
+            float distance = Vector2.Distance(previous, target);
 
-        Vector2 previous = body != null
-            ? body.position
-            : (Vector2)transform.position;
-        Vector2 target = route[waypointIndex];
-        Vector2 next = Vector2.MoveTowards(
-            previous, target, moveSpeed * Time.fixedDeltaTime);
+            if (distance <= 0.025f)
+            {
+                SetMovementPosition(target);
+                waypointIndex++;
+                continue;
+            }
 
-        if (body != null)
-            body.MovePosition(next);
-        else
-            transform.position = next;
+            Vector2 next = Vector2.MoveTowards(previous, target, movementBudget);
+            float travelled = Vector2.Distance(previous, next);
+            SetMovementPosition(next);
+            pathProgress += travelled;
+            movementBudget -= travelled;
 
-        pathProgress += Vector2.Distance(previous, next);
-
-        if (Vector2.Distance(next, target) <= 0.025f)
-        {
-            if (body != null)
-                body.position = target;
+            if (Vector2.Distance(next, target) <= 0.025f)
+            {
+                SetMovementPosition(target);
+                waypointIndex++;
+            }
             else
-                transform.position = target;
-
-            waypointIndex++;
-            if (waypointIndex >= route.Length)
-                ReachGrandpa();
+            {
+                break;
+            }
         }
+
+        if (waypointIndex >= route.Length)
+            ReachGrandpa();
+    }
+
+    private void SetMovementPosition(Vector2 position)
+    {
+        if (body != null)
+            body.position = position;
+        else
+            transform.position = new Vector3(position.x, position.y, transform.position.z);
     }
 
     public void TakeDamage(float amount)

@@ -27,13 +27,16 @@ public class GhostEnemy : MonoBehaviour, IDamageable
     public void Initialize(RoguelikeSession owner, int floor, bool isMelee,
         bool isMiniBoss = false, Sprite[] attackAnimationSprites = null,
         Transform playerTarget = null, Transform effectsParent = null,
-        Transform projectilesParent = null)
+        Transform projectilesParent = null,
+        float healthMultiplier = 1f, float damageMultiplier = 1f)
     {
         session = owner;
         melee = isMelee;
         miniBoss = isMiniBoss;
-        health = isMiniBoss ? 125f + floor * 25f : 22f + floor * 8f;
-        damage = isMiniBoss ? 16f + floor * 3f : 8f + floor * 2.5f;
+        float baseHealth = isMiniBoss ? 125f + floor * 25f : 22f + floor * 8f;
+        float baseDamage = isMiniBoss ? 16f + floor * 3f : 8f + floor * 2.5f;
+        health = baseHealth * Mathf.Clamp(healthMultiplier, 0.75f, 1.3f);
+        damage = baseDamage * Mathf.Clamp(damageMultiplier, 0.75f, 1.25f);
         attackSprites = attackAnimationSprites != null
             ? (Sprite[])attackAnimationSprites.Clone()
             : new Sprite[0];
