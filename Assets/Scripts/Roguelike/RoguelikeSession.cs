@@ -583,7 +583,7 @@ public class RoguelikeSession : MonoBehaviour
                 weight = Mathf.Lerp(0.65f, 3.0f, 1f - difficulty.HealthRatio);
             else if (item is ManaPotion)
                 weight = Mathf.Lerp(0.65f, 2.6f, 1f - difficulty.ManaRatio);
-            else if (item is StrenghtPotion)
+            else if (item is StrengthPotion)
                 weight = Mathf.Lerp(0.9f, 1.4f, difficulty.Challenge);
 
             weights[i] = Mathf.Max(0.05f, weight);
