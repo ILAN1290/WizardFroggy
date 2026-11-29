@@ -182,6 +182,12 @@ public class TowerDefenceSceneController : MonoBehaviour
         if (fade != null)
             yield return fade.FadeFromBlack(0.55f);
 
+        if (gameManager != null && gameManager.CompleteStageImmediatelyOnStart)
+        {
+            gameManager.CompleteStageImmediately();
+            yield break;
+        }
+
         yield return PlayIntroCutscene();
     }
 
