@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -131,6 +132,23 @@ public class RoguelikeSession : MonoBehaviour
     public bool IsCurrentRoomCleared => currentRoom != null && currentRoom.IsCleared;
     public int CurrentFloor => currentFloor == null ? 0 : currentFloor.FloorNumber;
     public int EnemiesRemaining => enemiesRemaining;
+
+    public RoguelikeDifficultyProfile GetCurrentDifficultyProfile()
+    {
+        PlayerRunData runData = PlayerRunData.EnsureInstance();
+        float maximumHealth = Mathf.Max(1f, runData.MaximumHealth);
+        float currentHealth = playerHealth != null
+            ? playerHealth.CurrentHealth
+            : runData.LoadHealth(maximumHealth);
+        float maximumMana = playerMana != null ? playerMana.MaxMana : 100f;
+        float currentMana = playerMana != null
+            ? playerMana.CurrentMana
+            : runData.LoadMana(maximumMana);
+
+        return RoguelikeDifficultyDirector.Evaluate(
+            currentHealth, maximumHealth, currentMana, maximumMana, runData);
+    }
+
     public static Transform ProjectileRoot =>
         Instance != null && !Instance.inLobby ? Instance.projectilesRoot : null;
     public RoguelikeRoomType CurrentRoomType =>
@@ -149,7 +167,7 @@ public class RoguelikeSession : MonoBehaviour
         PlayerRunData.EnsureInstance();
     }
 
-    private void Start()
+    private IEnumerator Start()
     {
         playerController = GetComponent<PlayerController>();
         playerHealth = GetComponent<PlayerHealth>();
@@ -189,6 +207,11 @@ public class RoguelikeSession : MonoBehaviour
         EnablePlayerBars();
         InitializeAudioSources();
         transform.position = Vector2.zero;
+
+        // Let PlayerHealth and PlayerMana finish loading persistent values
+        // before the first adaptive encounter is calculated.
+        yield return null;
+
         // Запуск сразу на этаже, выбранном в Inspector.
         StartFloorInternal(Mathf.Clamp(startingFloor, 1, 3), true);
     }
@@ -291,9 +314,17 @@ public class RoguelikeSession : MonoBehaviour
         activeMerchant = null;
         shopOpen = false;
 
+        RoguelikeDifficultyProfile difficulty = GetCurrentDifficultyProfile();
         int spawnedEnemies = roomGenerator.GenerateRoom(
             environmentRoot, enemiesRoot, effectsRoot, projectilesRoot,
-            currentRoom, currentFloor.FloorNumber, currentFloor.Seed, this);
+            currentRoom, currentFloor.FloorNumber, currentFloor.Seed, this, difficulty);
+
+        Debug.Log(
+            "Roguelike DDA: HP " + Mathf.RoundToInt(difficulty.HealthRatio * 100f) +
+            "%, мана " + Mathf.RoundToInt(difficulty.ManaRatio * 100f) +
+            "%, враги x" + difficulty.EnemyCountMultiplier.ToString("0.00") +
+            ", здоровье врагов x" + difficulty.EnemyHealthMultiplier.ToString("0.00") +
+            ", шанс предмета " + Mathf.RoundToInt(difficulty.ItemDropChance * 100f) + "%.");
         enemiesRemaining = spawnedEnemies;
 
         if (currentRoom.Type == RoguelikeRoomType.Combat && spawnedEnemies == 0)
@@ -475,6 +506,7 @@ public class RoguelikeSession : MonoBehaviour
     {
         enemiesRemaining = Mathf.Max(0, enemiesRemaining - 1);
         PlayerRunData.EnsureInstance();
+        RoguelikeDifficultyProfile difficulty = GetCurrentDifficultyProfile();
 
         if (isMiniBoss)
         {
@@ -486,10 +518,11 @@ public class RoguelikeSession : MonoBehaviour
             SpawnMushroomPickup(position, Random.Range(1, 4));
 
             Item[] loot = GetLootItems();
-            if (loot.Length > 0 && Random.value < 0.38f)
+            if (loot.Length > 0 && Random.value < difficulty.ItemDropChance)
             {
-                Item item = loot[Random.Range(0, loot.Length)];
-                SpawnItemPickup(item, 1, position + Random.insideUnitCircle * 0.55f);
+                Item item = ChooseAdaptiveLootItem(difficulty);
+                if (item != null)
+                    SpawnItemPickup(item, 1, position + Random.insideUnitCircle * 0.55f);
             }
         }
 
@@ -512,22 +545,68 @@ public class RoguelikeSession : MonoBehaviour
 
     private void SpawnChestLoot(Vector2 position)
     {
+        RoguelikeDifficultyProfile difficulty = GetCurrentDifficultyProfile();
         Item[] loot = GetLootItems();
         if (loot.Length > 0)
         {
-            int drops = Random.Range(1, 4);
+            int drops = Mathf.Clamp(
+                Random.Range(1, 4) + difficulty.BonusChestItems, 1, 4);
             for (int i = 0; i < drops; i++)
-                SpawnItemPickup(loot[Random.Range(0, loot.Length)], 1,
-                    position + Random.insideUnitCircle * 1.25f);
+            {
+                Item item = ChooseAdaptiveLootItem(difficulty);
+                if (item != null)
+                    SpawnItemPickup(item, 1,
+                        position + Random.insideUnitCircle * 1.25f);
+            }
         }
 
         SpawnMushroomPickup(position + new Vector2(0.6f, 0f), Random.Range(6, 13));
     }
 
+    private Item ChooseAdaptiveLootItem(RoguelikeDifficultyProfile difficulty)
+    {
+        Item[] loot = GetLootItems();
+        if (loot == null || loot.Length == 0)
+            return null;
+
+        float[] weights = new float[loot.Length];
+        float totalWeight = 0f;
+
+        for (int i = 0; i < loot.Length; i++)
+        {
+            Item item = loot[i];
+            float weight = 1f;
+
+            // Prefer a healing potion when health is low, and a mana potion
+            // when the player is running short on mana.
+            if (item is HealingPotion)
+                weight = Mathf.Lerp(0.65f, 3.0f, 1f - difficulty.HealthRatio);
+            else if (item is ManaPotion)
+                weight = Mathf.Lerp(0.65f, 2.6f, 1f - difficulty.ManaRatio);
+            else if (item is StrenghtPotion)
+                weight = Mathf.Lerp(0.9f, 1.4f, difficulty.Challenge);
+
+            weights[i] = Mathf.Max(0.05f, weight);
+            totalWeight += weights[i];
+        }
+
+        float roll = Random.value * totalWeight;
+        for (int i = 0; i < loot.Length; i++)
+        {
+            roll -= weights[i];
+            if (roll <= 0f)
+                return loot[i];
+        }
+
+        return loot[loot.Length - 1];
+    }
+
     private void SpawnMushroomPickup(Vector2 position, int amount)
     {
         // All sources (regular enemies, chests and miniboss rewards) now yield 6x mushrooms.
-        amount = Mathf.Max(0, amount * 6);
+        RoguelikeDifficultyProfile difficulty = GetCurrentDifficultyProfile();
+        amount = Mathf.Max(0, Mathf.RoundToInt(
+            amount * 6f * difficulty.MushroomDropMultiplier));
         GameObject pickup = new GameObject("Грибочки x" + amount);
         if (pickupsRoot != null) pickup.transform.SetParent(pickupsRoot, true);
 

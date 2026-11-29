@@ -45,6 +45,107 @@ public struct RoguelikeGhostPlacement
     }
 }
 
+
+/// <summary>
+/// Bounded dynamic-difficulty profile recalculated from the player's current
+/// health, mana, attack strength and permanent upgrades.
+/// </summary>
+public struct RoguelikeDifficultyProfile
+{
+    public float EnemyCountMultiplier { get; private set; }
+    public float EnemyHealthMultiplier { get; private set; }
+    public float EnemyDamageMultiplier { get; private set; }
+    public float TrapCountMultiplier { get; private set; }
+    public float ItemDropChance { get; private set; }
+    public float MushroomDropMultiplier { get; private set; }
+    public float HealthRatio { get; private set; }
+    public float ManaRatio { get; private set; }
+    public float Challenge { get; private set; }
+    public int BonusChestItems { get; private set; }
+
+    public RoguelikeDifficultyProfile(
+        float enemyCountMultiplier,
+        float enemyHealthMultiplier,
+        float enemyDamageMultiplier,
+        float trapCountMultiplier,
+        float itemDropChance,
+        float mushroomDropMultiplier,
+        float healthRatio,
+        float manaRatio,
+        float challenge,
+        int bonusChestItems)
+    {
+        EnemyCountMultiplier = enemyCountMultiplier;
+        EnemyHealthMultiplier = enemyHealthMultiplier;
+        EnemyDamageMultiplier = enemyDamageMultiplier;
+        TrapCountMultiplier = trapCountMultiplier;
+        ItemDropChance = itemDropChance;
+        MushroomDropMultiplier = mushroomDropMultiplier;
+        HealthRatio = healthRatio;
+        ManaRatio = manaRatio;
+        Challenge = challenge;
+        BonusChestItems = bonusChestItems;
+    }
+}
+
+public static class RoguelikeDifficultyDirector
+{
+    public static RoguelikeDifficultyProfile Evaluate(
+        float currentHealth,
+        float maximumHealth,
+        float currentMana,
+        float maximumMana,
+        PlayerRunData runData)
+    {
+        if (runData == null)
+            runData = PlayerRunData.EnsureInstance();
+
+        float healthRatio = Mathf.Clamp01(
+            currentHealth / Mathf.Max(1f, maximumHealth));
+        float manaRatio = Mathf.Clamp01(
+            currentMana / Mathf.Max(1f, maximumMana));
+
+        // Permanent character power: damage, vitality, defence and mana economy.
+        float damagePower = Mathf.InverseLerp(7.5f, 32.5f, runData.StaffDamage);
+        float vitalityPower = Mathf.InverseLerp(100f, 300f, runData.MaximumHealth);
+        float defencePower = Mathf.InverseLerp(0f, 0.4f, runData.DamageReduction);
+        float manaPower = Mathf.InverseLerp(15f, 40f, runData.ManaRegeneration);
+
+        float buildPower =
+            damagePower * 0.50f +
+            vitalityPower * 0.18f +
+            defencePower * 0.20f +
+            manaPower * 0.12f;
+
+        // Current resources react faster than permanent upgrades: low HP/mana
+        // eases the next encounter even when the character is highly upgraded.
+        float resourcePower = healthRatio * 0.70f + manaRatio * 0.30f;
+        float playerPower = Mathf.Clamp01(buildPower * 0.45f + resourcePower * 0.55f);
+        float challenge = Mathf.InverseLerp(0.20f, 0.90f, playerPower);
+
+        // Hard bounds make the system adaptive without creating runaway spikes.
+        float enemyCount = Mathf.Lerp(0.78f, 1.28f, challenge);
+        float enemyHealth = Mathf.Lerp(0.85f, 1.22f, challenge);
+        float enemyDamage = Mathf.Lerp(0.82f, 1.16f, challenge);
+        float trapCount = Mathf.Lerp(0.75f, 1.20f, challenge);
+        float itemDropChance = Mathf.Lerp(0.62f, 0.30f, challenge);
+        float mushroomDrop = Mathf.Lerp(1.35f, 1f, challenge);
+        int bonusChestItems = challenge < 0.35f ? 1 : 0;
+
+        return new RoguelikeDifficultyProfile(
+            enemyCount,
+            enemyHealth,
+            enemyDamage,
+            trapCount,
+            itemDropChance,
+            mushroomDrop,
+            healthRatio,
+            manaRatio,
+            challenge,
+            bonusChestItems);
+    }
+}
+
 /// <summary>
 /// Owns the room contents: shelf patterns, trap positions, and enemy placement.
 /// RoomGenerator only turns this plan into Unity GameObjects.
@@ -52,7 +153,8 @@ public struct RoguelikeGhostPlacement
 public static class RoguelikeRoomLayoutGenerator
 {
     public static RoguelikeRoomLayout Create(RoguelikeRoomData room, int floorNumber,
-        int floorSeed, float roomWidth, float roomHeight, Vector2 centre)
+        int floorSeed, float roomWidth, float roomHeight, Vector2 centre,
+        RoguelikeDifficultyProfile difficulty)
     {
         RoguelikeRoomLayout layout = new RoguelikeRoomLayout();
         if (room == null) return layout;
@@ -74,7 +176,8 @@ public static class RoguelikeRoomLayoutGenerator
                 // Furniture remains in a cleared room, but its encounter is
                 // generated only once. Revisiting must not respawn ghosts or traps.
                 if (!room.IsCleared)
-                    AddCombatEncounter(layout, random, floorNumber, roomWidth, roomHeight, centre);
+                    AddCombatEncounter(
+                        layout, random, floorNumber, roomWidth, roomHeight, centre, difficulty);
                 break;
 
             case RoguelikeRoomType.Chest:
@@ -97,9 +200,12 @@ public static class RoguelikeRoomLayoutGenerator
     }
 
     private static void AddCombatEncounter(RoguelikeRoomLayout layout, System.Random random,
-        int floorNumber, float roomWidth, float roomHeight, Vector2 centre)
+        int floorNumber, float roomWidth, float roomHeight, Vector2 centre,
+        RoguelikeDifficultyProfile difficulty)
     {
-        int enemyCount = random.Next(2 + floorNumber, 4 + floorNumber);
+        int baseEnemyCount = random.Next(2 + floorNumber, 4 + floorNumber);
+        int enemyCount = Mathf.Clamp(
+            Mathf.RoundToInt(baseEnemyCount * difficulty.EnemyCountMultiplier), 1, 10);
         for (int i = 0; i < enemyCount; i++)
         {
             Vector2 position = RandomPosition(random, roomWidth, roomHeight, centre, 1.8f);
@@ -107,7 +213,9 @@ public static class RoguelikeRoomLayoutGenerator
             layout.Ghosts.Add(new RoguelikeGhostPlacement(position, melee, false));
         }
 
-        int trapCount = Mathf.Clamp(floorNumber, 1, 3);
+        int trapCount = Mathf.Clamp(
+            Mathf.RoundToInt(Mathf.Clamp(floorNumber, 1, 3) *
+                difficulty.TrapCountMultiplier), 0, 4);
         for (int i = 0; i < trapCount; i++)
             layout.TrapPositions.Add(RandomPosition(random, roomWidth, roomHeight, centre, 2.2f));
     }

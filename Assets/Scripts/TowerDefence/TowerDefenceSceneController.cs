@@ -49,6 +49,7 @@ public class TowerDefenceSceneController : MonoBehaviour
     private GameObject centralDoorObject;
     private SpriteRenderer[] centralDoorTileRenderers;
     private Collider2D centralDoorCollider;
+    private Collider2D doorTouchTrigger;
     private Tile runtimeRoadTile;
     private Tile runtimeRoadStartTile;
     private bool doorOpened;
@@ -342,8 +343,13 @@ public class TowerDefenceSceneController : MonoBehaviour
         Vector3 doorWorldPosition = centralDoorPosition +
             Vector3.up * doorVerticalOffset;
 
+        // A zero-width value can be serialized in the scene by mistake.
+        // Fall back to the visual door width (three tiles) so the wall always
+        // has a real opening and the player can reach the next-stage trigger.
+        Vector2 effectiveDoorColliderSize = GetEffectiveDoorColliderSize();
+
         // Leave an opening in the wall collision at the Inspector-controlled X.
-        BuildDoorSideColliders(wallBounds);
+        BuildDoorSideColliders(wallBounds, effectiveDoorColliderSize);
 
         centralDoorObject = new GameObject("Central Door");
         centralDoorObject.transform.SetParent(transform, false);
@@ -372,10 +378,19 @@ public class TowerDefenceSceneController : MonoBehaviour
         // A non-trigger collider keeps the frog outside while the door is shut.
         // It is disabled only after the key is used in the existing door flow.
         BoxCollider2D doorCollider = centralDoorObject.AddComponent<BoxCollider2D>();
-        doorCollider.size = centralDoorColliderSize;
+        doorCollider.size = effectiveDoorColliderSize;
         doorCollider.offset = Vector2.zero;
         doorCollider.isTrigger = false;
         centralDoorCollider = doorCollider;
+
+        // A separate trigger detects actual player contact with the open doorway.
+        // It is enabled only after the key unlocks the door.
+        BoxCollider2D touchTrigger = centralDoorObject.AddComponent<BoxCollider2D>();
+        touchTrigger.size = effectiveDoorColliderSize;
+        touchTrigger.offset = Vector2.zero;
+        touchTrigger.isTrigger = true;
+        touchTrigger.enabled = false;
+        doorTouchTrigger = touchTrigger;
 
         CreatePreviousWallPatch();
     }
@@ -399,9 +414,28 @@ public class TowerDefenceSceneController : MonoBehaviour
             new Vector3(13.121123f, 0.33929998f, 0.1f));
     }
 
-    private void BuildDoorSideColliders(Bounds wallBounds)
+    private Vector2 GetEffectiveDoorColliderSize()
     {
-        float halfOpening = centralDoorColliderSize.x * 0.5f;
+        float width = centralDoorColliderSize.x;
+        float height = centralDoorColliderSize.y;
+
+        if (width <= 0.05f)
+        {
+            width = Mathf.Max(0.1f, doorTileSize * 3f);
+            Debug.LogWarning(
+                "Tower Defence: ширина коллайдера двери была нулевой. " +
+                "Используется ширина в три тайла (" + width + ").", this);
+        }
+
+        if (height <= 0.05f)
+            height = Mathf.Max(0.1f, doorTileSize * 2f);
+
+        return new Vector2(width, height);
+    }
+
+    private void BuildDoorSideColliders(Bounds wallBounds, Vector2 doorSize)
+    {
+        float halfOpening = doorSize.x * 0.5f;
         float openingLeft = centralDoorPosition.x - halfOpening;
         float openingRight = centralDoorPosition.x + halfOpening;
 
@@ -754,19 +788,42 @@ public class TowerDefenceSceneController : MonoBehaviour
             ApplyDoorTileSprites(openDoorTileSprites);
             if (centralDoorCollider != null)
                 centralDoorCollider.enabled = false;
+            if (doorTouchTrigger != null)
+                doorTouchTrigger.enabled = true;
+            Physics2D.SyncTransforms();
 
             ShowKeyPickupMessage("Дверь открыта — проходи внутрь!");
         }
 
-        // Победа засчитывается только после того, как игрок действительно
-        // проходит через освобождённый дверной проём.
-        if (doorOpened && !doorTransitionStarted &&
-            frog.position.y > centralDoorObject.transform.position.y + 0.65f &&
-            Mathf.Abs(frog.position.x - centralDoorObject.transform.position.x) < 0.75f)
+        // Complete the stage on actual collider contact with the open door,
+        // not after an arbitrary world-space Y threshold.
+        if (doorOpened && !doorTransitionStarted && IsFrogTouchingOpenDoor())
         {
             doorTransitionStarted = true;
             StartCoroutine(CompleteDoorTransition());
         }
+    }
+
+    private bool IsFrogTouchingOpenDoor()
+    {
+        if (doorTouchTrigger == null || !doorTouchTrigger.enabled || frog == null)
+            return false;
+
+        Collider2D[] playerColliders = frog.GetComponentsInChildren<Collider2D>(true);
+        Bounds doorBounds = doorTouchTrigger.bounds;
+
+        for (int i = 0; i < playerColliders.Length; i++)
+        {
+            Collider2D playerCollider = playerColliders[i];
+            if (playerCollider == null || !playerCollider.enabled ||
+                !playerCollider.gameObject.activeInHierarchy)
+                continue;
+
+            if (doorBounds.Intersects(playerCollider.bounds))
+                return true;
+        }
+
+        return doorBounds.Contains(frog.position);
     }
 
     private void HandleAllWavesDefeated()
@@ -981,12 +1038,14 @@ public class TowerDefenceSceneController : MonoBehaviour
 
     private IEnumerator CompleteDoorTransition()
     {
-        FloorFadeTransition fade = GetComponent<FloorFadeTransition>();
-        if (fade != null)
-            yield return fade.FadeToBlack(0.9f);
-
+        // Keep the stage-completed message visible first. The manager waits
+        // a short unscaled delay before opening the save-slot menu.
         if (gameManager != null)
             gameManager.CompleteAfterDoor();
+        else
+            Debug.LogError("Tower Defence: менеджер отсутствует — завершение этапа не обработано.", this);
+
+        yield break;
     }
 
     private IEnumerator ShakeCamera(float duration, float magnitude)

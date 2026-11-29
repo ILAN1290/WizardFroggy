@@ -18331,8 +18331,8 @@ MonoBehaviour:
   grandpaPosition: {x: -7.5, y: -3.5, z: 0}
   frogStartX: 10.5
   frogWalkSpeed: 3.8
-  centralDoorPosition: {x: 0, y: 3.15, z: 0.15}
-  centralDoorColliderSize: {x: 3, y: 2}
+  centralDoorPosition: {x: 0, y: 3, z: 0}
+  centralDoorColliderSize: {x: 3, y: 2.5}
   doorTileSize: 1
   doorVerticalOffset: 0
   doorInteractDistance: 1.5
@@ -18529,6 +18529,7 @@ MonoBehaviour:
   upgradeRangePerLevel: 0.11
   firstWaveDelay: 30
   betweenWaveDelay: 15
+  stageCompletionMenuDelay: 2.5
   grandpaPhrases:
   - "\u041D\u0415 \u0428\u0423\u041C\u0418\u0422\u0415, \u041F\u0420\u041E\u041A\u0410\u0417\u041D\u0418\u041A\u0418!"
   - "\u0428\u0430\u043F\u043A\u0438! \u0428\u0410\u041F\u041A\u0418 \u043D\u0430\u0434\u0435\u0432\u0430\u0439\u0442\u0435!"
