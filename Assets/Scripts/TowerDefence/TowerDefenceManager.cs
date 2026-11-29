@@ -78,19 +78,19 @@ public class TowerDefenceManager : MonoBehaviour
 
     [Header("Параметры призраков")]
     [SerializeField, Min(1f)] private float whiteGhostHealth = 60f;
-    [SerializeField, Min(0.05f)] private float whiteGhostSpeed = 1.15f;
+    [SerializeField, Min(0.05f)] private float whiteGhostSpeed = 0.85f;
     [SerializeField, Min(0.1f)] private float whiteGhostSize = 0.72f;
     [SerializeField, Min(1f)] private float blueGhostHealth = 75f;
-    [SerializeField, Min(1f)] private float blueGhostSpeedMultiplier = 2f;
+    [SerializeField, Min(1f)] private float blueGhostSpeedMultiplier = 1.5f;
     [SerializeField, Min(0.1f)] private float blueGhostSize = 0.88f;
     [SerializeField, Min(1f)] private float redGhostHealth = 140f;
-    [SerializeField, Min(0.1f)] private float redGhostSpeedMultiplier = 1.2f;
+    [SerializeField, Min(0.1f)] private float redGhostSpeedMultiplier = 1f;
     [SerializeField, Min(0.1f)] private float redGhostSize = 1.05f;
     [SerializeField, Min(1f)] private float blackGhostHealth = 260f;
-    [SerializeField, Min(0.1f)] private float blackGhostSpeedMultiplier = 0.8f;
+    [SerializeField, Min(0.1f)] private float blackGhostSpeedMultiplier = 0.75f;
     [SerializeField, Min(0.1f)] private float blackGhostSize = 1.15f;
     [SerializeField, Min(1f)] private float bossGhostHealth = 10000f;
-    [SerializeField, Min(0.05f)] private float bossGhostSpeed = 0.60f;
+    [SerializeField, Min(0.05f)] private float bossGhostSpeed = 0.45f;
     [SerializeField, Min(0.1f)] private float bossGhostSize = 2.2f;
 
     [Header("Награда за отбитую волну")]
@@ -102,17 +102,17 @@ public class TowerDefenceManager : MonoBehaviour
     [Header("Параметры башен")]
     [SerializeField] private TowerDefenceTowerStats machineGunStats = new TowerDefenceTowerStats
     {
-        mushroomCost = 5, damage = 2f, attackInterval = 0.30f,
+        mushroomCost = 5, damage = 3f, attackInterval = 0.30f,
         range = 2.325f, projectileSpeed = 7f, projectileSize = 0.105f
     };
     [SerializeField] private TowerDefenceTowerStats standardStats = new TowerDefenceTowerStats
     {
-        mushroomCost = 3, damage = 5f, attackInterval = 0.90f,
+        mushroomCost = 3, damage = 8f, attackInterval = 0.90f,
         range = 1.575f, projectileSpeed = 5.4f, projectileSize = 0.14f
     };
     [SerializeField] private TowerDefenceTowerStats cannonStats = new TowerDefenceTowerStats
     {
-        mushroomCost = 8, damage = 16f, attackInterval = 1.5f,
+        mushroomCost = 8, damage = 22f, attackInterval = 1.5f,
         range = 1.375f, projectileSpeed = 4.8f, projectileSize = 0.19f,
         splashRadius = 0.70f
     };
@@ -678,6 +678,7 @@ public class TowerDefenceManager : MonoBehaviour
         ghostsReachedGrandpaThisWave++;
         float damage = Mathf.Max(0f, remainingHealth);
         grandpaHealth = Mathf.Max(0f, grandpaHealth - damage);
+        UpdateGrandpaHealthWorldCanvas();
         ShowStatus("Призрак добрался до деда: -" + Mathf.CeilToInt(damage) + " HP");
 
         if (grandpaHealth <= 0f)
@@ -991,6 +992,7 @@ public class TowerDefenceManager : MonoBehaviour
 
         grandpaHealth = Mathf.Min(
             grandpaMaximumHealth, grandpaHealth + grandpaPotionHealAmount);
+        UpdateGrandpaHealthWorldCanvas();
         ShowStatus("Дедушка восстановил " +
             Mathf.CeilToInt(grandpaPotionHealAmount) + " HP");
         return true;
@@ -1104,48 +1106,29 @@ public class TowerDefenceManager : MonoBehaviour
 
     private bool CanPlaceTowerAt(Vector3Int cell)
     {
-        // Башни можно ставить только внутри границ игровой площадки,
-        // не за боковыми стенами и не за верхней/нижней перегородками.
+        // Строительство доступно только внутри игровой площадки.
         if (cell.x < -8 || cell.x > 7 || cell.y < -5 || cell.y > 0)
             return false;
 
+        // Нельзя строить на самой дорожке или занимать уже занятую клетку.
         if (roadCells.Contains(cell) || occupiedCells.Contains(cell))
             return false;
 
-        // Правило строительства фиксированное: только клетки той же сетки,
-        // что и стартовая башня. Не допускается ряд соседних клеток.
-        const int starterX = 5;
-        const int starterY = -1;
-        if (((cell.x + cell.y) & 1) != ((starterX + starterY) & 1))
-            return false;
-
-        Vector2 centre = new Vector2(cell.x + 0.5f, cell.y + 0.5f);
-        bool nearRoad = false;
+        // Башня должна стоять на соседней клетке дорожки.
+        // Соседство считается по общей стороне, а не по диагональному касанию.
+        bool adjacentToRoad = false;
         foreach (Vector3Int roadCell in roadCells)
         {
-            Vector2 roadCentre = new Vector2(roadCell.x + 0.5f, roadCell.y + 0.5f);
-            float distance = Vector2.Distance(centre, roadCentre);
-            if (distance >= 1.25f && distance <= 2.4f)
+            int dx = Mathf.Abs(cell.x - roadCell.x);
+            int dy = Mathf.Abs(cell.y - roadCell.y);
+            if (dx + dy == 1)
             {
-                nearRoad = true;
+                adjacentToRoad = true;
                 break;
             }
         }
-        if (!nearRoad)
-            return false;
 
-        for (int i = 0; i < towers.Count; i++)
-        {
-            TowerDefenceTower tower = towers[i];
-            if (tower == null)
-                continue;
-            // Запас в 2 клетки не допускает установку башен рядом,
-            // включая диагональные соседние позиции.
-            if (Vector2.Distance(centre, tower.transform.position) < 1.9f)
-                return false;
-        }
-
-        return true;
+        return adjacentToRoad;
     }
 
     private void SelectTower(TowerDefenceTower tower)
@@ -1463,24 +1446,16 @@ public class TowerDefenceManager : MonoBehaviour
 
     private void UpdateBuildCellHighlights()
     {
-        const int starterX = 5;
-        const int starterY = -1;
         HashSet<Vector3Int> desired = new HashSet<Vector3Int>();
 
-        // Все клетки под башнями, в том числе под бесплатной стартовой,
-        // считаются занятыми и остаются светлыми. В список попадают только
-        // клетки, на которых CanPlaceTowerAt разрешает новую башню.
+        // Подсвечиваем все свободные клетки, соседние с дорожкой.
+        // Башни могут стоять вплотную друг к другу, поэтому шахматного
+        // ограничения между строительными клетками больше нет.
         for (int y = -5; y <= 0; y++)
         {
             for (int x = -8; x <= 7; x++)
             {
                 Vector3Int cell = new Vector3Int(x, y, 0);
-                // Клетка бывшей бесплатной башни не исключается: она проверяется
-                // и затемняется наравне со всеми остальными доступными клетками.
-                // Сетка размещения строго шахматная: между доступными клетками
-                // всегда остаётся минимум одна недоступная клетка.
-                if (((cell.x + cell.y) & 1) != ((starterX + starterY) & 1))
-                    continue;
                 if (CanPlaceTowerAt(cell))
                     desired.Add(cell);
             }
@@ -1574,8 +1549,13 @@ public class TowerDefenceManager : MonoBehaviour
         fillRect.offsetMin = new Vector2(4f, 4f);
         fillRect.offsetMax = new Vector2(-4f, -4f);
         grandpaHealthFill = fillObject.GetComponent<Image>();
+        // Filled Image без Sprite не строит заполненную геометрию в UI,
+        // поэтому задаём белый runtime-sprite и явно инициализируем процент HP.
+        grandpaHealthFill.sprite = GetRuntimeSquareSprite();
         grandpaHealthFill.color = new Color(0.29f, 0.78f, 0.31f, 1f);
         grandpaHealthFill.type = Image.Type.Filled;
+        grandpaHealthFill.fillAmount =
+            Mathf.Clamp01(grandpaHealth / Mathf.Max(1f, grandpaMaximumHealth));
         grandpaHealthFill.fillMethod = Image.FillMethod.Horizontal;
         grandpaHealthFill.fillOrigin = (int)Image.OriginHorizontal.Left;
         grandpaHealthFill.raycastTarget = false;
