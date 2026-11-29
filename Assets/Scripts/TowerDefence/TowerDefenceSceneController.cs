@@ -148,9 +148,9 @@ public class TowerDefenceSceneController : MonoBehaviour
             sceneCamera = Camera.main;
         SetFrogSortingOrder();
 
+        CreateGrandpa();
         CreateRoad();
         CreateCenterDoor();
-        CreateGrandpa();
 
         // Add the spawner first: TowerDefenceManager caches it in Awake.
         if (GetComponent<TowerDefenceWaveSpawner>() == null)
@@ -215,14 +215,17 @@ public class TowerDefenceSceneController : MonoBehaviour
         // Маршрут специально короче: призраки должны доходить до дедушки
         // за разумное время, а не несколько минут идти по всей арене.
         // Все повороты строго под 90 градусов, ширина дорожки — одна клетка.
+        Vector3 grandpaTarget = grandpaObject != null
+            ? grandpaObject.transform.position
+            : grandpaPosition;
         Vector3[] route =
         {
             spawnPosition,
             new Vector3(1.5f, spawnPosition.y, 0f),
             new Vector3(1.5f, -1.5f, 0f),
             new Vector3(-2.5f, -1.5f, 0f),
-            new Vector3(-2.5f, grandpaPosition.y, 0f),
-            grandpaPosition
+            new Vector3(-2.5f, grandpaTarget.y, 0f),
+            grandpaTarget
         };
 
         // Обе ветки ведут к одной точке у дедушки; баланс волн меняет
