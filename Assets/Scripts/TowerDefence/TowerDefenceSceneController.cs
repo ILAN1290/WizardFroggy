@@ -212,20 +212,21 @@ public class TowerDefenceSceneController : MonoBehaviour
 
         generatedRoadCells.Clear();
 
-        // Длинная змейка по всей доступной площади комнаты.
-        // Все отрезки строго горизонтальные или вертикальные.
+        // Маршрут специально короче: призраки должны доходить до дедушки
+        // за разумное время, а не несколько минут идти по всей арене.
+        // Все повороты строго под 90 градусов, ширина дорожки — одна клетка.
         Vector3[] route =
         {
             spawnPosition,
-            new Vector3(-7.5f, 0.5f, 0f),
-            new Vector3(-7.5f, -1.5f, 0f),
-            new Vector3(7.5f, -1.5f, 0f),
-            new Vector3(7.5f, -3.5f, 0f),
+            new Vector3(1.5f, spawnPosition.y, 0f),
+            new Vector3(1.5f, -1.5f, 0f),
+            new Vector3(-2.5f, -1.5f, 0f),
+            new Vector3(-2.5f, grandpaPosition.y, 0f),
             grandpaPosition
         };
 
-        // Обе ветки используют длинный маршрут, чтобы каждый призрак
-        // проходил всю дорожку, а не срезал путь к дедушке.
+        // Обе ветки ведут к одной точке у дедушки; баланс волн меняет
+        // количество и интервал появления, но не конечную точку маршрута.
         routeA = (Vector3[])route.Clone();
         routeB = (Vector3[])route.Clone();
         AddRoadPolyline(generatedRoadCells, routeA);
