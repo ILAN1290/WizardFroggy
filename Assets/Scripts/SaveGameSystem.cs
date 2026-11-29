@@ -564,7 +564,7 @@ public class SaveGameSystem : MonoBehaviour
             ScreenMode.SaveAfterTowerDefence,
             "Tower Defence пройден!",
             "Сохраните прохождение в один из трёх слотов или переходите к финальному боссу.",
-            0f);
+            5f);
     }
 
     private void BeginStageCompletionTransition(
@@ -650,7 +650,10 @@ public class SaveGameSystem : MonoBehaviour
         heading.outlineWidth = 0.18f;
         heading.outlineColor = new Color(0.2f, 0.1f, 0.06f, 1f);
 
-        float fadeDuration = 0.4f;
+        // stageCompletionMessageDuration is the total visible lifetime,
+        // including the fade-in, so a 5-second setting really lasts 5 seconds.
+        float displayDuration = Mathf.Max(0f, stageCompletionMessageDuration);
+        float fadeDuration = Mathf.Min(0.4f, displayDuration);
         float elapsed = 0f;
         while (elapsed < fadeDuration)
         {
@@ -660,8 +663,9 @@ public class SaveGameSystem : MonoBehaviour
         }
         group.alpha = 1f;
 
-        if (stageCompletionMessageDuration > 0f)
-            yield return new WaitForSecondsRealtime(stageCompletionMessageDuration);
+        float remainingDisplayDuration = Mathf.Max(0f, displayDuration - fadeDuration);
+        if (remainingDisplayDuration > 0f)
+            yield return new WaitForSecondsRealtime(remainingDisplayDuration);
 
         CloseCanvasOnly();
         stageCompletionShowing = false;
