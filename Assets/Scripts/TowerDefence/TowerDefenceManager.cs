@@ -779,7 +779,7 @@ public class TowerDefenceManager : MonoBehaviour
         CanvasScaler scaler = overlayObject.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920f, 1080f);
-        scaler.matchWidthOrHeight = 0.5f;
+        scaler.matchWidthOrHeight = 1f;
 
         // DeathMenu is authored as a stretched child of the scene canvas;
         // the same anchors fill the new overlay canvas exactly.
