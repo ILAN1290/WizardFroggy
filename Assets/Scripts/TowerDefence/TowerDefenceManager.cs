@@ -123,10 +123,12 @@ public class TowerDefenceManager : MonoBehaviour
     [SerializeField, Min(0f)] private float upgradeRangePerLevel = 0.11f;
 
     [Header("Волны и подготовка")]
+    [Tooltip("При включении Tower Defence будет полностью завершён сразу после загрузки сцены. Используй для проверки экрана сохранения.")]
+    [SerializeField] private bool completeStageImmediatelyOnStart;
     [SerializeField, Min(0f)] private float firstWaveDelay = 30f;
     [SerializeField, Min(0f)] private float betweenWaveDelay = 15f;
     [Tooltip("Пауза между надписью «Этап пройден!» и появлением меню сохранения.")]
-    [SerializeField, Min(0f)] private float stageCompletionMenuDelay = 2.5f;
+    [SerializeField, Min(0f)] private float stageCompletionMenuDelay = 0f;
     [SerializeField] private string[] grandpaPhrases =
     {
         "НЕ ШУМИТЕ, ПРОКАЗНИКИ!",
@@ -210,6 +212,7 @@ public class TowerDefenceManager : MonoBehaviour
     public bool IsGameSessionRunning =>
         (gameStarted || instructionsOpen) && !gameOver && !victory;
     public bool AreWavesFinished => wavesFinished;
+    public bool CompleteStageImmediatelyOnStart => completeStageImmediatelyOnStart;
     public bool IsGameOver => gameOver || victory;
     public float TowerSpeedMultiplier =>
         Time.time < speedPotionUntil ? speedPotionMultiplier : 1f;
@@ -368,6 +371,37 @@ public class TowerDefenceManager : MonoBehaviour
         nextWaveEnemyMultiplier = 1f;
         nextWaveSpawnPaceMultiplier = 1f;
         StartCoroutine(ShowInstructionsAndRun());
+    }
+
+    public void CompleteStageImmediately()
+    {
+        if (!completeStageImmediatelyOnStart || gameOver || victory ||
+            completionTransitionStarted)
+            return;
+
+        if (waveSpawner == null)
+            waveSpawner = GetComponent<TowerDefenceWaveSpawner>();
+
+        if (waveSpawner == null || waveSpawner.TotalWaves <= 0)
+        {
+            Debug.LogError(
+                "Tower Defence: мгновенное завершение невозможно — волны не настроены.",
+                this);
+            return;
+        }
+
+        completedWaves = waveSpawner.TotalWaves;
+        wavesFinished = true;
+        gameStarted = false;
+        instructionsOpen = false;
+        countdownActive = false;
+        waveLoopRunning = false;
+        statusMessage = string.Empty;
+        statusUntil = 0f;
+        ClearRangePreview();
+        ClearBuildCellHighlights();
+
+        CompleteAfterDoor();
     }
 
     private IEnumerator ShowInstructionsAndRun()
@@ -1479,8 +1513,9 @@ public class TowerDefenceManager : MonoBehaviour
 
     private void OnGUI()
     {
-        // Once the defeat overlay is shown, no Tower Defence IMGUI is drawn.
-        if (deathScreenShown)
+        // Stage completion is rendered by SaveGameSystem's fullscreen overlay.
+        // Do not keep the old HUD or a second victory message behind it.
+        if (deathScreenShown || completionTransitionStarted)
             return;
 
         // Keep the health overlay behind inventory/build overlays.
