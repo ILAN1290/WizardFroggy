@@ -439,6 +439,8 @@ public static class TowerDefenceSceneBuilder
             SetObject(serialized, "sellMinusButtonSprite", minus);
             SetObject(serialized, "buildButtonSprite", buildButton);
             SetObject(serialized, "uiFontAsset", tdaFont);
+            SetObject(serialized, "deathMenu",
+                FindInScene(controllerObject.scene, "DeathMenu"));
             SetObject(serialized, "waveStartSound", waveStart);
             SetObject(serialized, "waveEndSound", waveEnd);
             SetObject(serialized, "ghostHitSound", ghostHit);
@@ -453,7 +455,7 @@ public static class TowerDefenceSceneBuilder
                 rewardChance.floatValue = 0.7f;
             SerializedProperty startingMushrooms = serialized.FindProperty("startingMushrooms");
             if (startingMushrooms != null)
-                startingMushrooms.intValue = 5;
+                startingMushrooms.intValue = 15;
             SerializedProperty machineGunStats = serialized.FindProperty("machineGunStats");
             SerializedProperty machineGunRange = machineGunStats != null
                 ? machineGunStats.FindPropertyRelative("range") : null;
