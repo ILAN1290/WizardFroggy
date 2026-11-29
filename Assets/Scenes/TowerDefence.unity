@@ -18501,10 +18501,10 @@ MonoBehaviour:
   bossGhostHealth: 10000
   bossGhostSpeed: 0.45
   bossGhostSize: 2.2
-  waveRewardBaseMushrooms: 4
-  waveRewardGrowthPerWave: 0.4
-  poorDefenseRewardMultiplier: 0.65
-  perfectDefenseRewardMultiplier: 1.5
+  waveRewardBaseMushrooms: 6
+  waveRewardGrowthPerWave: 0.8
+  poorDefenseRewardMultiplier: 0.8
+  perfectDefenseRewardMultiplier: 1.75
   machineGunStats:
     mushroomCost: 5
     damage: 3
