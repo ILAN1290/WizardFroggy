@@ -18486,19 +18486,19 @@ MonoBehaviour:
   grandpaMaximumHealth: 300
   grandpaPotionHealAmount: 15
   whiteGhostHealth: 60
-  whiteGhostSpeed: 1.15
+  whiteGhostSpeed: 0.85
   whiteGhostSize: 0.72
   blueGhostHealth: 75
-  blueGhostSpeedMultiplier: 2
+  blueGhostSpeedMultiplier: 1.5
   blueGhostSize: 0.88
   redGhostHealth: 140
-  redGhostSpeedMultiplier: 1.2
+  redGhostSpeedMultiplier: 1
   redGhostSize: 1.05
   blackGhostHealth: 260
-  blackGhostSpeedMultiplier: 0.8
+  blackGhostSpeedMultiplier: 0.75
   blackGhostSize: 1.15
   bossGhostHealth: 10000
-  bossGhostSpeed: 0.6
+  bossGhostSpeed: 0.45
   bossGhostSize: 2.2
   waveRewardBaseMushrooms: 4
   waveRewardGrowthPerWave: 0.4
@@ -18506,7 +18506,7 @@ MonoBehaviour:
   perfectDefenseRewardMultiplier: 1.5
   machineGunStats:
     mushroomCost: 5
-    damage: 2
+    damage: 3
     attackInterval: 0.3
     range: 2.325
     projectileSpeed: 7
@@ -18514,7 +18514,7 @@ MonoBehaviour:
     splashRadius: 0
   standardStats:
     mushroomCost: 3
-    damage: 5
+    damage: 8
     attackInterval: 0.9
     range: 1.575
     projectileSpeed: 5.4
@@ -18522,7 +18522,7 @@ MonoBehaviour:
     splashRadius: 0
   cannonStats:
     mushroomCost: 8
-    damage: 16
+    damage: 22
     attackInterval: 1.5
     range: 1.375
     projectileSpeed: 4.8
