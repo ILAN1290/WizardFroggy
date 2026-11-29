@@ -36,7 +36,7 @@ public class TowerDefenceWaveSpawner : MonoBehaviour
 
     public int TotalWaves => waves != null ? waves.Length : 0;
 
-    public int GetEnemyCountForWave(int waveNumber)
+    public int GetEnemyCountForWave(int waveNumber, float countMultiplier = 1f)
     {
         if (waves == null || waveNumber < 1 || waveNumber > waves.Length)
             return 0;
@@ -45,13 +45,26 @@ public class TowerDefenceWaveSpawner : MonoBehaviour
         if (wave == null)
             return 0;
 
-        return Mathf.Max(0, wave.whiteGhosts) +
-               Mathf.Max(0, wave.blueGhosts) +
-               Mathf.Max(0, wave.redGhosts) +
-               Mathf.Max(0, wave.blackGhosts);
+        return ScaleEnemyCount(wave.whiteGhosts, countMultiplier) +
+               ScaleEnemyCount(wave.blueGhosts, countMultiplier) +
+               ScaleEnemyCount(wave.redGhosts, countMultiplier) +
+               ScaleEnemyCount(wave.blackGhosts, countMultiplier);
     }
 
-    public IEnumerator SpawnWave(int waveNumber, TowerDefenceManager manager)
+    private static int ScaleEnemyCount(int baseCount, float multiplier)
+    {
+        if (baseCount <= 0)
+            return 0;
+
+        // Preserve at least one enemy of every configured type.
+        return Mathf.Max(1, Mathf.RoundToInt(
+            baseCount * Mathf.Clamp(multiplier, 0.7f, 1.35f)));
+    }
+
+    public IEnumerator SpawnWave(
+        int waveNumber,
+        TowerDefenceManager manager,
+        float countMultiplier = 1f)
     {
         if (manager == null)
         {
@@ -66,33 +79,38 @@ public class TowerDefenceWaveSpawner : MonoBehaviour
         }
 
         TowerDefenceWaveDefinition wave = waves[waveNumber - 1];
-        if (wave == null || GetEnemyCountForWave(waveNumber) <= 0)
+        if (wave == null || GetEnemyCountForWave(waveNumber, countMultiplier) <= 0)
         {
             Debug.LogError("Tower Defence: волна " + waveNumber + " не содержит врагов.");
             yield break;
         }
 
+        int whiteCount = ScaleEnemyCount(wave.whiteGhosts, countMultiplier);
+        int blueCount = ScaleEnemyCount(wave.blueGhosts, countMultiplier);
+        int redCount = ScaleEnemyCount(wave.redGhosts, countMultiplier);
+        int blackCount = ScaleEnemyCount(wave.blackGhosts, countMultiplier);
+
         // Сначала появляются обычные, затем быстрые и крупные,
         // а чёрные тяжёлые призраки завершают волну.
-        for (int i = 0; i < wave.whiteGhosts; i++)
+        for (int i = 0; i < whiteCount; i++)
         {
             manager.SpawnGhost(TowerDefenceGhostType.White);
             yield return new WaitForSeconds(spawnInterval);
         }
 
-        for (int i = 0; i < wave.blueGhosts; i++)
+        for (int i = 0; i < blueCount; i++)
         {
             manager.SpawnGhost(TowerDefenceGhostType.Blue);
             yield return new WaitForSeconds(spawnInterval);
         }
 
-        for (int i = 0; i < wave.redGhosts; i++)
+        for (int i = 0; i < redCount; i++)
         {
             manager.SpawnGhost(TowerDefenceGhostType.Red);
             yield return new WaitForSeconds(spawnInterval);
         }
 
-        for (int i = 0; i < wave.blackGhosts; i++)
+        for (int i = 0; i < blackCount; i++)
         {
             manager.SpawnGhost(TowerDefenceGhostType.Black);
             yield return new WaitForSeconds(spawnInterval);
