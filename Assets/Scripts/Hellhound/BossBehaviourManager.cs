@@ -28,6 +28,7 @@ public class BossBehaviourManager : MonoBehaviour
         public float parryAccuracy = 0.25f;
         public float invincibilityRatio;
         public float damageRatio;
+        public float damageToBoss;
         public float skill = 0.45f;
         public string style = "Сбалансированный";
     }
@@ -77,6 +78,7 @@ public class BossBehaviourManager : MonoBehaviour
     private float invincibilityDuration;
     private float totalDistance;
     private float damageTaken;
+    private float previousBossHealth;
     private int shotsPressed;
     private int parryAttempts;
     private float previousPlayerHealth;
@@ -471,6 +473,7 @@ public class BossBehaviourManager : MonoBehaviour
         parryAttempts = 0;
 
         previousPlayerHealth = boss.PlayerHp != null ? boss.PlayerHp.CurrentHealth : 0f;
+        previousBossHealth = boss.CurrentHealth;
         previousPlayerPosition = boss.PlayerRb != null
             ? boss.PlayerRb.position
             : boss.Player != null ? (Vector2)boss.Player.position : Vector2.zero;
@@ -552,13 +555,21 @@ public class BossBehaviourManager : MonoBehaviour
             ? Mathf.Max(1f, boss.PlayerHp.MaxHealth)
             : 100f;
         float damageRatio = Mathf.Clamp01(damageTaken / maxHealth);
+        float damageDealtToBoss = boss != null
+            ? Mathf.Max(0f, previousBossHealth - boss.CurrentHealth)
+            : 0f;
+        float expectedBossDamage = boss != null
+            ? Mathf.Max(1f, boss.MaxHealth * 0.12f * (duration / 20f))
+            : 1f;
+        float damageOutputSkill = Mathf.Clamp01(damageDealtToBoss / expectedBossDamage);
         float survival = 1f - Mathf.Clamp01(damageTaken / Mathf.Max(1f, maxHealth * 0.40f));
         float mobilitySkill = Mathf.Clamp01(
             movementRatio * 0.72f + Mathf.Clamp01(movementSpeed / 2.4f) * 0.28f);
         float defenseSkill = parryAttempts > 0
             ? Mathf.Clamp01(parryAccuracy * 0.70f + parryUsage * 0.30f)
             : 0.30f;
-        float offenseSkill = shootingIntensity;
+        float offenseSkill = Mathf.Clamp01(
+            shootingIntensity * 0.35f + damageOutputSkill * 0.65f);
 
         float skill = Mathf.Clamp01(
             mobilitySkill * 0.27f +
@@ -590,6 +601,7 @@ public class BossBehaviourManager : MonoBehaviour
             parryAccuracy = parryAccuracy,
             invincibilityRatio = invincibilityRatio,
             damageRatio = damageRatio,
+            damageToBoss = damageDealtToBoss,
             skill = skill,
             style = style
         };
@@ -599,7 +611,8 @@ public class BossBehaviourManager : MonoBehaviour
             Debug.Log(
                 $"Boss AI: стиль игрока — {style}; HP — {healthRatio:P0}; " +
                 $"эффективность — {skill:P0}; движение — {movementRatio:P0}; " +
-                $"успешность парирования — {parryAccuracy:P0}; урон за волну — {damageTaken:0.0}.");
+                $"успешность парирования — {parryAccuracy:P0}; " +
+                $"получено урона — {damageTaken:0.0}; нанесено боссу — {damageDealtToBoss:0.0}.");
         }
     }
 
