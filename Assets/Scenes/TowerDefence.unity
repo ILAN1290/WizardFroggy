@@ -18333,6 +18333,7 @@ MonoBehaviour:
   frogWalkSpeed: 3.8
   centralDoorPosition: {x: 0, y: 3, z: 0}
   centralDoorColliderSize: {x: 3, y: 2.5}
+  doorPassageWidth: 1.25
   doorTileSize: 1
   doorVerticalOffset: 0
   doorInteractDistance: 1.5
@@ -18485,45 +18486,45 @@ MonoBehaviour:
   uiFontAsset: {fileID: 11400000, guid: df7431b7667a07f47979df9e137e5d72, type: 2}
   grandpaMaximumHealth: 300
   grandpaPotionHealAmount: 15
-  whiteGhostHealth: 40
+  whiteGhostHealth: 30
   whiteGhostSpeed: 0.72
   whiteGhostSize: 0.72
-  blueGhostHealth: 40
+  blueGhostHealth: 38
   blueGhostSpeedMultiplier: 2
   blueGhostSize: 0.88
-  redGhostHealth: 120
+  redGhostHealth: 100
   redGhostSpeedMultiplier: 1
   redGhostSize: 1.05
-  blackGhostHealth: 180
+  blackGhostHealth: 200
   blackGhostSpeedMultiplier: 0.8
   blackGhostSize: 1.15
   bossGhostHealth: 10000
   bossGhostSpeed: 0.33
   bossGhostSize: 2.2
   machineGunStats:
-    mushroomCost: 2
-    damage: 2.2
-    attackInterval: 0.28
+    mushroomCost: 5
+    damage: 2.5
+    attackInterval: 0.25
     range: 2.325
     projectileSpeed: 7
     projectileSize: 0.105
     splashRadius: 0
   standardStats:
-    mushroomCost: 1
-    damage: 5
-    attackInterval: 0.88
+    mushroomCost: 3
+    damage: 6
+    attackInterval: 0.8
     range: 1.575
     projectileSpeed: 5.4
     projectileSize: 0.14
     splashRadius: 0
   cannonStats:
-    mushroomCost: 4
-    damage: 18
-    attackInterval: 1.5
+    mushroomCost: 8
+    damage: 20
+    attackInterval: 1.4
     range: 1.375
     projectileSpeed: 4.8
     projectileSize: 0.19
-    splashRadius: 0.625
+    splashRadius: 0.7
   maximumTowerLevel: 4
   upgradeDamagePerLevel: 0.25
   upgradeRangePerLevel: 0.11
