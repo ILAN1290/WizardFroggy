@@ -93,6 +93,7 @@ public class SaveGameSystem : MonoBehaviour
     private float previousTimeScale = 1f;
     private bool transitionPaused;
     private bool stageCompletionShowing;
+    private float stageCompletionMessageDuration = 5f;
     private List<InventoryEntry> pendingInventoryRestore;
     private Sprite buttonSprite;
     private Sprite deleteSprite;
@@ -562,14 +563,16 @@ public class SaveGameSystem : MonoBehaviour
             "Boss",
             ScreenMode.SaveAfterTowerDefence,
             "Tower Defence пройден!",
-            "Сохраните прохождение в один из трёх слотов или переходите к финальному боссу.");
+            "Сохраните прохождение в один из трёх слотов или переходите к финальному боссу.",
+            0f);
     }
 
     private void BeginStageCompletionTransition(
         string nextStage,
         ScreenMode mode,
         string saveHeading,
-        string saveDescription)
+        string saveDescription,
+        float messageDuration = 5f)
     {
         if (overlayCanvas != null || screenMode != ScreenMode.None)
             return;
@@ -580,6 +583,7 @@ public class SaveGameSystem : MonoBehaviour
         Time.timeScale = 0f;
         screenMode = mode;
         stageCompletionShowing = true;
+        stageCompletionMessageDuration = Mathf.Max(0f, messageDuration);
         StartCoroutine(ShowStageCompletedOverlay(saveHeading, saveDescription));
     }
 
@@ -656,7 +660,8 @@ public class SaveGameSystem : MonoBehaviour
         }
         group.alpha = 1f;
 
-        yield return new WaitForSecondsRealtime(5f);
+        if (stageCompletionMessageDuration > 0f)
+            yield return new WaitForSecondsRealtime(stageCompletionMessageDuration);
 
         CloseCanvasOnly();
         stageCompletionShowing = false;
