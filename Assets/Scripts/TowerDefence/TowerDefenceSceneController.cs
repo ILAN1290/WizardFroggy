@@ -342,8 +342,13 @@ public class TowerDefenceSceneController : MonoBehaviour
         Vector3 doorWorldPosition = centralDoorPosition +
             Vector3.up * doorVerticalOffset;
 
+        // A zero-width value can be serialized in the scene by mistake.
+        // Fall back to the visual door width (three tiles) so the wall always
+        // has a real opening and the player can reach the next-stage trigger.
+        Vector2 effectiveDoorColliderSize = GetEffectiveDoorColliderSize();
+
         // Leave an opening in the wall collision at the Inspector-controlled X.
-        BuildDoorSideColliders(wallBounds);
+        BuildDoorSideColliders(wallBounds, effectiveDoorColliderSize);
 
         centralDoorObject = new GameObject("Central Door");
         centralDoorObject.transform.SetParent(transform, false);
@@ -372,7 +377,7 @@ public class TowerDefenceSceneController : MonoBehaviour
         // A non-trigger collider keeps the frog outside while the door is shut.
         // It is disabled only after the key is used in the existing door flow.
         BoxCollider2D doorCollider = centralDoorObject.AddComponent<BoxCollider2D>();
-        doorCollider.size = centralDoorColliderSize;
+        doorCollider.size = effectiveDoorColliderSize;
         doorCollider.offset = Vector2.zero;
         doorCollider.isTrigger = false;
         centralDoorCollider = doorCollider;
@@ -399,9 +404,28 @@ public class TowerDefenceSceneController : MonoBehaviour
             new Vector3(13.121123f, 0.33929998f, 0.1f));
     }
 
-    private void BuildDoorSideColliders(Bounds wallBounds)
+    private Vector2 GetEffectiveDoorColliderSize()
     {
-        float halfOpening = centralDoorColliderSize.x * 0.5f;
+        float width = centralDoorColliderSize.x;
+        float height = centralDoorColliderSize.y;
+
+        if (width <= 0.05f)
+        {
+            width = Mathf.Max(0.1f, doorTileSize * 3f);
+            Debug.LogWarning(
+                "Tower Defence: ширина коллайдера двери была нулевой. " +
+                "Используется ширина в три тайла (" + width + ").", this);
+        }
+
+        if (height <= 0.05f)
+            height = Mathf.Max(0.1f, doorTileSize * 2f);
+
+        return new Vector2(width, height);
+    }
+
+    private void BuildDoorSideColliders(Bounds wallBounds, Vector2 doorSize)
+    {
+        float halfOpening = doorSize.x * 0.5f;
         float openingLeft = centralDoorPosition.x - halfOpening;
         float openingRight = centralDoorPosition.x + halfOpening;
 
