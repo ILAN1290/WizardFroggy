@@ -441,7 +441,7 @@ public class SaveGameSystem : MonoBehaviour
             }
             Button loadButtonComponent = loadObject.GetComponent<Button>();
             if (loadButtonComponent != null)
-                loadButtonComponent.onClick.RemoveAllListeners();
+                loadButtonComponent.onClick = new Button.ButtonClickedEvent();
             MainMenuLoadButton loadHandler = loadObject.GetComponent<MainMenuLoadButton>();
             if (loadHandler == null)
                 loadObject.AddComponent<MainMenuLoadButton>();
