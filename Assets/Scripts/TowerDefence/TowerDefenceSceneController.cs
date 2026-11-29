@@ -806,8 +806,8 @@ public class TowerDefenceSceneController : MonoBehaviour
             ShowKeyPickupMessage("Дверь открыта — проходи внутрь!");
         }
 
-        // Complete the stage on actual collider contact with the open door,
-        // not after an arbitrary world-space Y threshold.
+        // Complete the stage only after the frog crosses the wall plane
+        // through the narrow, unlocked central passage.
         if (doorOpened && !doorTransitionStarted &&
             gameManager != null && gameManager.AreWavesFinished &&
             IsFrogTouchingOpenDoor())
