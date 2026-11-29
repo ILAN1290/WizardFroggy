@@ -67,7 +67,9 @@ public class TowerDefenceManager : MonoBehaviour
     [SerializeField] private Sprite sellTowerIconSprite;
     [SerializeField] private Sprite upgradeTowerIconSprite;
     [SerializeField] private Sprite skipWaveIconSprite;
-    [SerializeField, Min(0)] private int startingMushrooms = 5;
+    [Header("Экран поражения")]
+    [SerializeField] private GameObject deathMenu;
+    [SerializeField, Min(0)] private int startingMushrooms = 15;
     [SerializeField] private Item[] waveRewardItems = new Item[0];
     [SerializeField, Range(0f, 1f)] private float waveRewardDropChance = 0.7f;
     [SerializeField] private TMP_FontAsset uiFontAsset;
@@ -166,6 +168,7 @@ public class TowerDefenceManager : MonoBehaviour
     private bool instructionsOpen;
     private bool gameStarted;
     private bool gameOver;
+    private bool deathScreenShown;
     private bool victory;
     private string grandpaPhrase = "";
     private float phraseUntil;
@@ -681,12 +684,56 @@ public class TowerDefenceManager : MonoBehaviour
         UpdateGrandpaHealthWorldCanvas();
         ShowStatus("Призрак добрался до деда: -" + Mathf.CeilToInt(damage) + " HP");
 
-        if (grandpaHealth <= 0f)
+        if (grandpaHealth <= 0f && !deathScreenShown)
         {
             gameOver = true;
+            gameStarted = false;
+            countdownActive = false;
+            buildMenuOpen = false;
+            selectedTower = null;
+            ClearRangePreview();
+            ClearBuildCellHighlights();
+
             statusMessage = "Дедушка пал... Оборона прорвана";
             statusUntil = float.MaxValue;
+            ShowGrandpaDeathScreen();
         }
+    }
+
+    private void ShowGrandpaDeathScreen()
+    {
+        if (deathScreenShown)
+            return;
+
+        deathScreenShown = true;
+
+        // DeathMenu is intentionally inactive until defeat. Prefer its
+        // Inspector reference, then search inactive objects in this scene.
+        GameObject menu = deathMenu;
+        if (menu == null)
+        {
+            GameObject[] sceneObjects = Resources.FindObjectsOfTypeAll<GameObject>();
+            for (int i = 0; i < sceneObjects.Length; i++)
+            {
+                GameObject candidate = sceneObjects[i];
+                if (candidate != null &&
+                    candidate.scene == gameObject.scene &&
+                    candidate.name == "DeathMenu")
+                {
+                    menu = candidate;
+                    break;
+                }
+            }
+        }
+
+        if (menu != null)
+            menu.SetActive(true);
+        else
+            Debug.LogError("Tower Defence: в сцене не найден объект DeathMenu.", this);
+
+        // Match the Boss/Roguelike defeat flow: freeze gameplay while the
+        // existing death menu handles restart and return-to-menu actions.
+        Time.timeScale = 0f;
     }
 
     private void GrantWaveMushroomReward(int waveNumber, int spawnedCount)
