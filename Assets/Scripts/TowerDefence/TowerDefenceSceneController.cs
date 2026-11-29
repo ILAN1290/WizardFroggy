@@ -53,6 +53,7 @@ public class TowerDefenceSceneController : MonoBehaviour
     private Collider2D centralDoorCollider;
     private Collider2D doorTouchTrigger;
     private float doorCrossingY;
+    private float doorUnlockFrogY;
     private Tile runtimeRoadTile;
     private Tile runtimeRoadStartTile;
     private bool doorOpened;
@@ -794,6 +795,7 @@ public class TowerDefenceSceneController : MonoBehaviour
             }
 
             doorOpened = true;
+            doorUnlockFrogY = frog.position.y;
             ApplyDoorTileSprites(openDoorTileSprites);
             if (centralDoorCollider != null)
                 centralDoorCollider.enabled = false;
@@ -821,41 +823,18 @@ public class TowerDefenceSceneController : MonoBehaviour
             !doorTouchTrigger.enabled || frog == null)
             return false;
 
-        // Collider2D works in the XY plane. Do not use Bounds.Intersects here:
-        // Bounds also compares Z, which can differ between the frog and door.
-        // Completion is triggered when the frog crosses the wall plane inside
-        // the narrow opening, so it remains reliable even without a player collider.
+        // The wall opening is narrow, so the frog must stay aligned with its
+        // centre. Complete only after the frog has actually advanced through
+        // the doorway, not merely when the key is used next to the door.
         float allowedHalfWidth = Mathf.Max(0.4f, doorPassageWidth * 0.5f) + 0.2f;
         bool insideDoorway = Mathf.Abs(
             frog.position.x - centralDoorPosition.x) <= allowedHalfWidth;
-        bool crossedWall = frog.position.y >= doorCrossingY + 0.20f;
+        float requiredY = Mathf.Max(
+            doorCrossingY + 0.20f,
+            doorUnlockFrogY + 0.35f);
+        bool hasPassedDoor = frog.position.y >= requiredY;
 
-        if (!insideDoorway || !crossedWall)
-            return false;
-
-        // Confirm a 2D overlap whenever a collider is available. If the frog's
-        // prefab has no active collider, the geometric crossing test above is
-        // still sufficient and avoids silently losing the completion event.
-        Collider2D[] playerColliders = frog.GetComponentsInChildren<Collider2D>(true);
-        Bounds doorBounds = doorTouchTrigger.bounds;
-        for (int i = 0; i < playerColliders.Length; i++)
-        {
-            Collider2D playerCollider = playerColliders[i];
-            if (playerCollider == null || !playerCollider.enabled ||
-                !playerCollider.gameObject.activeInHierarchy)
-                continue;
-
-            Bounds playerBounds = playerCollider.bounds;
-            bool overlapXY =
-                playerBounds.min.x <= doorBounds.max.x &&
-                playerBounds.max.x >= doorBounds.min.x &&
-                playerBounds.min.y <= doorBounds.max.y &&
-                playerBounds.max.y >= doorBounds.min.y;
-            if (overlapXY)
-                return true;
-        }
-
-        return true;
+        return insideDoorway && hasPassedDoor;
     }
 
     private void HandleAllWavesDefeated()
