@@ -35,6 +35,8 @@ public class TowerDefenceSceneController : MonoBehaviour
     [Tooltip("Мировые координаты центра двери. Меняй X/Y здесь — позиция не будет перезаписываться при запуске сцены.")]
     [SerializeField] private Vector3 centralDoorPosition = new Vector3(0f, 3.15f, 0.15f);
     [SerializeField] private Vector2 centralDoorColliderSize = new Vector2(3f, 2f);
+    [Tooltip("Фактическая ширина прохода в стене. Визуальная дверь может занимать несколько тайлов.")]
+    [SerializeField, Range(0.8f, 1.8f)] private float doorPassageWidth = 1.25f;
     [SerializeField, Min(0.1f)] private float doorTileSize = 1f;
     [SerializeField, Min(0f)] private float doorVerticalOffset = 0.06f;
     [SerializeField, Min(0.5f)] private float doorInteractDistance = 1.5f;
@@ -50,6 +52,7 @@ public class TowerDefenceSceneController : MonoBehaviour
     private SpriteRenderer[] centralDoorTileRenderers;
     private Collider2D centralDoorCollider;
     private Collider2D doorTouchTrigger;
+    private float doorCrossingY;
     private Tile runtimeRoadTile;
     private Tile runtimeRoadStartTile;
     private bool doorOpened;
@@ -348,8 +351,11 @@ public class TowerDefenceSceneController : MonoBehaviour
         // has a real opening and the player can reach the next-stage trigger.
         Vector2 effectiveDoorColliderSize = GetEffectiveDoorColliderSize();
 
-        // Leave an opening in the wall collision at the Inspector-controlled X.
-        BuildDoorSideColliders(wallBounds, effectiveDoorColliderSize);
+        // Only a narrow central opening is left in the wall collision.
+        // The visible door remains three tiles wide, but the frog cannot slip
+        // through the wall beside the actual passage.
+        doorCrossingY = wallBounds.center.y;
+        BuildDoorSideColliders(wallBounds, doorPassageWidth);
 
         centralDoorObject = new GameObject("Central Door");
         centralDoorObject.transform.SetParent(transform, false);
@@ -386,8 +392,11 @@ public class TowerDefenceSceneController : MonoBehaviour
         // A separate trigger detects actual player contact with the open doorway.
         // It is enabled only after the key unlocks the door.
         BoxCollider2D touchTrigger = centralDoorObject.AddComponent<BoxCollider2D>();
-        touchTrigger.size = effectiveDoorColliderSize;
-        touchTrigger.offset = Vector2.zero;
+        touchTrigger.size = new Vector2(
+            doorPassageWidth + 0.5f,
+            Mathf.Max(1.4f, effectiveDoorColliderSize.y));
+        touchTrigger.offset = new Vector2(
+            0f, doorCrossingY - doorWorldPosition.y);
         touchTrigger.isTrigger = true;
         touchTrigger.enabled = false;
         doorTouchTrigger = touchTrigger;
@@ -433,9 +442,9 @@ public class TowerDefenceSceneController : MonoBehaviour
         return new Vector2(width, height);
     }
 
-    private void BuildDoorSideColliders(Bounds wallBounds, Vector2 doorSize)
+    private void BuildDoorSideColliders(Bounds wallBounds, float passageWidth)
     {
-        float halfOpening = doorSize.x * 0.5f;
+        float halfOpening = Mathf.Max(0.4f, passageWidth * 0.5f);
         float openingLeft = centralDoorPosition.x - halfOpening;
         float openingRight = centralDoorPosition.x + halfOpening;
 
@@ -797,7 +806,9 @@ public class TowerDefenceSceneController : MonoBehaviour
 
         // Complete the stage on actual collider contact with the open door,
         // not after an arbitrary world-space Y threshold.
-        if (doorOpened && !doorTransitionStarted && IsFrogTouchingOpenDoor())
+        if (doorOpened && !doorTransitionStarted &&
+            gameManager != null && gameManager.AreWavesFinished &&
+            IsFrogTouchingOpenDoor())
         {
             doorTransitionStarted = true;
             StartCoroutine(CompleteDoorTransition());
@@ -806,12 +817,27 @@ public class TowerDefenceSceneController : MonoBehaviour
 
     private bool IsFrogTouchingOpenDoor()
     {
-        if (doorTouchTrigger == null || !doorTouchTrigger.enabled || frog == null)
+        if (!doorOpened || doorTouchTrigger == null ||
+            !doorTouchTrigger.enabled || frog == null)
             return false;
 
+        // Collider2D works in the XY plane. Do not use Bounds.Intersects here:
+        // Bounds also compares Z, which can differ between the frog and door.
+        // Completion is triggered when the frog crosses the wall plane inside
+        // the narrow opening, so it remains reliable even without a player collider.
+        float allowedHalfWidth = Mathf.Max(0.4f, doorPassageWidth * 0.5f) + 0.2f;
+        bool insideDoorway = Mathf.Abs(
+            frog.position.x - centralDoorPosition.x) <= allowedHalfWidth;
+        bool crossedWall = frog.position.y >= doorCrossingY + 0.20f;
+
+        if (!insideDoorway || !crossedWall)
+            return false;
+
+        // Confirm a 2D overlap whenever a collider is available. If the frog's
+        // prefab has no active collider, the geometric crossing test above is
+        // still sufficient and avoids silently losing the completion event.
         Collider2D[] playerColliders = frog.GetComponentsInChildren<Collider2D>(true);
         Bounds doorBounds = doorTouchTrigger.bounds;
-
         for (int i = 0; i < playerColliders.Length; i++)
         {
             Collider2D playerCollider = playerColliders[i];
@@ -819,11 +845,17 @@ public class TowerDefenceSceneController : MonoBehaviour
                 !playerCollider.gameObject.activeInHierarchy)
                 continue;
 
-            if (doorBounds.Intersects(playerCollider.bounds))
+            Bounds playerBounds = playerCollider.bounds;
+            bool overlapXY =
+                playerBounds.min.x <= doorBounds.max.x &&
+                playerBounds.max.x >= doorBounds.min.x &&
+                playerBounds.min.y <= doorBounds.max.y &&
+                playerBounds.max.y >= doorBounds.min.y;
+            if (overlapXY)
                 return true;
         }
 
-        return doorBounds.Contains(frog.position);
+        return true;
     }
 
     private void HandleAllWavesDefeated()
