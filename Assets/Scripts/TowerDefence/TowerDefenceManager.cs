@@ -127,7 +127,7 @@ public class TowerDefenceManager : MonoBehaviour
     [SerializeField] private bool completeStageImmediatelyOnStart;
     [SerializeField, Min(0f)] private float firstWaveDelay = 30f;
     [SerializeField, Min(0f)] private float betweenWaveDelay = 15f;
-    [Tooltip("Пауза между надписью «Этап пройден!» и появлением меню сохранения.")]
+    [Tooltip("Дополнительная задержка перед показом экрана завершения. Сам экран отображается 5 секунд в SaveGameSystem.")]
     [SerializeField, Min(0f)] private float stageCompletionMenuDelay = 0f;
     [SerializeField] private string[] grandpaPhrases =
     {
