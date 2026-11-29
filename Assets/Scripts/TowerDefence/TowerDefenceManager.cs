@@ -94,6 +94,13 @@ public class TowerDefenceManager : MonoBehaviour
     [SerializeField, Min(0.05f)] private float bossGhostSpeed = 0.33f;
     [SerializeField, Min(0.1f)] private float bossGhostSize = 2.2f;
 
+    [Header("Награды за уничтожение призраков")]
+    [SerializeField, Min(1)] private int whiteGhostMushroomReward = 1;
+    [SerializeField, Min(1)] private int blueGhostMushroomReward = 2;
+    [SerializeField, Min(1)] private int redGhostMushroomReward = 3;
+    [SerializeField, Min(1)] private int blackGhostMushroomReward = 5;
+    [SerializeField, Min(1)] private int bossGhostMushroomReward = 10;
+
     [Header("Параметры башен")]
     [SerializeField] private TowerDefenceTowerStats machineGunStats = new TowerDefenceTowerStats
     {
@@ -662,25 +669,25 @@ public class TowerDefenceManager : MonoBehaviour
     public void OnGhostDefeated(TowerDefenceGhost ghost, Vector3 position)
     {
         activeGhosts.Remove(ghost);
-        int mushroomReward = 1;
+        int mushroomReward = whiteGhostMushroomReward;
         if (ghost != null)
         {
             switch (ghost.Type)
             {
                 case TowerDefenceGhostType.Blue:
-                    mushroomReward = 2;
+                    mushroomReward = blueGhostMushroomReward;
                     break;
                 case TowerDefenceGhostType.Red:
-                    mushroomReward = 3;
+                    mushroomReward = redGhostMushroomReward;
                     break;
                 case TowerDefenceGhostType.Black:
-                    mushroomReward = 5;
+                    mushroomReward = blackGhostMushroomReward;
                     break;
                 case TowerDefenceGhostType.Boss:
-                    mushroomReward = 10;
+                    mushroomReward = bossGhostMushroomReward;
                     break;
                 default:
-                    mushroomReward = 1;
+                    mushroomReward = whiteGhostMushroomReward;
                     break;
             }
         }
