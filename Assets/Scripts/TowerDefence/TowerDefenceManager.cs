@@ -78,16 +78,16 @@ public class TowerDefenceManager : MonoBehaviour
     [SerializeField, Min(0f)] private float grandpaPotionHealAmount = 15f;
 
     [Header("Параметры призраков")]
-    [SerializeField, Min(1f)] private float whiteGhostHealth = 40f;
+    [SerializeField, Min(1f)] private float whiteGhostHealth = 30f;
     [SerializeField, Min(0.05f)] private float whiteGhostSpeed = 0.72f;
     [SerializeField, Min(0.1f)] private float whiteGhostSize = 0.72f;
-    [SerializeField, Min(1f)] private float blueGhostHealth = 40f;
+    [SerializeField, Min(1f)] private float blueGhostHealth = 38f;
     [SerializeField, Min(1f)] private float blueGhostSpeedMultiplier = 2f;
     [SerializeField, Min(0.1f)] private float blueGhostSize = 0.88f;
-    [SerializeField, Min(1f)] private float redGhostHealth = 120f;
+    [SerializeField, Min(1f)] private float redGhostHealth = 100f;
     [SerializeField, Min(0.1f)] private float redGhostSpeedMultiplier = 1f;
     [SerializeField, Min(0.1f)] private float redGhostSize = 1.05f;
-    [SerializeField, Min(1f)] private float blackGhostHealth = 180f;
+    [SerializeField, Min(1f)] private float blackGhostHealth = 200f;
     [SerializeField, Min(0.1f)] private float blackGhostSpeedMultiplier = 0.8f;
     [SerializeField, Min(0.1f)] private float blackGhostSize = 1.15f;
     [SerializeField, Min(1f)] private float bossGhostHealth = 10000f;
@@ -97,19 +97,19 @@ public class TowerDefenceManager : MonoBehaviour
     [Header("Параметры башен")]
     [SerializeField] private TowerDefenceTowerStats machineGunStats = new TowerDefenceTowerStats
     {
-        mushroomCost = 2, damage = 2.2f, attackInterval = 0.28f,
+        mushroomCost = 5, damage = 2.5f, attackInterval = 0.25f,
         range = 2.325f, projectileSpeed = 7f, projectileSize = 0.105f
     };
     [SerializeField] private TowerDefenceTowerStats standardStats = new TowerDefenceTowerStats
     {
-        mushroomCost = 1, damage = 5f, attackInterval = 0.88f,
+        mushroomCost = 3, damage = 6f, attackInterval = 0.80f,
         range = 1.575f, projectileSpeed = 5.4f, projectileSize = 0.14f
     };
     [SerializeField] private TowerDefenceTowerStats cannonStats = new TowerDefenceTowerStats
     {
-        mushroomCost = 4, damage = 18f, attackInterval = 1.5f,
+        mushroomCost = 8, damage = 20f, attackInterval = 1.4f,
         range = 1.375f, projectileSpeed = 4.8f, projectileSize = 0.19f,
-        splashRadius = 0.625f
+        splashRadius = 0.70f
     };
     [SerializeField, Min(1)] private int maximumTowerLevel = 4;
     [SerializeField, Min(0f)] private float upgradeDamagePerLevel = 0.25f;
@@ -185,6 +185,8 @@ public class TowerDefenceManager : MonoBehaviour
     private bool completionTransitionStarted;
     private int ghostsReachedGrandpaThisWave;
     private float nextWaveEnemyMultiplier = 1f;
+    // Values above 1 spawn enemies more frequently; below 1 gives the player more time.
+    private float nextWaveSpawnPaceMultiplier = 1f;
     private AudioSource soundSource;
     private AudioSource ambientSource;
     private Canvas grandpaHealthCanvas;
@@ -354,6 +356,8 @@ public class TowerDefenceManager : MonoBehaviour
 
         totalSpawnedGhosts = 0;
         completedWaves = 0;
+        nextWaveEnemyMultiplier = 1f;
+        nextWaveSpawnPaceMultiplier = 1f;
         StartCoroutine(ShowInstructionsAndRun());
     }
 
@@ -390,6 +394,7 @@ public class TowerDefenceManager : MonoBehaviour
         for (int wave = 1; wave <= totalWaves; wave++)
         {
             float waveEnemyMultiplier = nextWaveEnemyMultiplier;
+            float waveSpawnPaceMultiplier = nextWaveSpawnPaceMultiplier;
             ghostsReachedGrandpaThisWave = 0;
             int expectedGhosts = waveSpawner.GetEnemyCountForWave(
                 wave, waveEnemyMultiplier) + (wave == 15 ? 1 : 0);
@@ -420,7 +425,8 @@ public class TowerDefenceManager : MonoBehaviour
 
             int spawnedBeforeWave = totalSpawnedGhosts;
             yield return StartCoroutine(
-                waveSpawner.SpawnWave(wave, this, waveEnemyMultiplier));
+                waveSpawner.SpawnWave(
+                    wave, this, waveEnemyMultiplier, waveSpawnPaceMultiplier));
 
             if (gameOver)
             {
@@ -499,38 +505,61 @@ public class TowerDefenceManager : MonoBehaviour
 
         float leakRatio = Mathf.Clamp01(
             ghostsReachedGrandpaThisWave / (float)spawnedCount);
-        float previousMultiplier = nextWaveEnemyMultiplier;
+        float previousCountMultiplier = nextWaveEnemyMultiplier;
+        float previousSpawnPaceMultiplier = nextWaveSpawnPaceMultiplier;
 
-        // Lots of leaks mean the player needs breathing room. A clean defence
-        // raises pressure gradually. The bounded multiplier prevents runaway
-        // difficulty spikes or trivial waves.
+        // A high leak ratio lowers both enemy quantity and arrival pace.
+        // A clean defence gradually increases both pressure dimensions.
         if (leakRatio >= 0.35f)
+        {
             nextWaveEnemyMultiplier -= 0.14f;
+            nextWaveSpawnPaceMultiplier -= 0.12f;
+        }
         else if (leakRatio >= 0.22f)
+        {
             nextWaveEnemyMultiplier -= 0.09f;
+            nextWaveSpawnPaceMultiplier -= 0.08f;
+        }
         else if (leakRatio >= 0.10f)
+        {
             nextWaveEnemyMultiplier -= 0.04f;
+            nextWaveSpawnPaceMultiplier -= 0.04f;
+        }
         else if (leakRatio <= 0.02f)
+        {
             nextWaveEnemyMultiplier += 0.08f;
+            nextWaveSpawnPaceMultiplier += 0.08f;
+        }
         else if (leakRatio <= 0.06f)
+        {
             nextWaveEnemyMultiplier += 0.03f;
+            nextWaveSpawnPaceMultiplier += 0.04f;
+        }
 
-        nextWaveEnemyMultiplier = Mathf.Clamp(nextWaveEnemyMultiplier, 0.70f, 1.35f);
+        nextWaveEnemyMultiplier = Mathf.Clamp(
+            nextWaveEnemyMultiplier, 0.70f, 1.35f);
+        nextWaveSpawnPaceMultiplier = Mathf.Clamp(
+            nextWaveSpawnPaceMultiplier, 0.70f, 1.35f);
 
-        string adjustment = nextWaveEnemyMultiplier > previousMultiplier + 0.001f
-            ? "усилится"
-            : nextWaveEnemyMultiplier < previousMultiplier - 0.001f
-                ? "станет легче"
-                : "сохранит сложность";
-        string message = "В следующей волне оборона " + adjustment +
-            " (" + Mathf.RoundToInt(nextWaveEnemyMultiplier * 100f) + "%).";
+        string countAdjustment = nextWaveEnemyMultiplier > previousCountMultiplier + 0.001f
+            ? "количество вырастет"
+            : nextWaveEnemyMultiplier < previousCountMultiplier - 0.001f
+                ? "количество уменьшится"
+                : "количество сохранится";
+        string paceAdjustment = nextWaveSpawnPaceMultiplier > previousSpawnPaceMultiplier + 0.001f
+            ? "появление ускорится"
+            : nextWaveSpawnPaceMultiplier < previousSpawnPaceMultiplier - 0.001f
+                ? "появление замедлится"
+                : "темп появления сохранится";
 
-        ShowStatus(message);
+        ShowStatus(
+            "Следующая волна: " + countAdjustment + ", " + paceAdjustment + ".");
         Debug.Log(
             "Tower Defence DDA: волна " + completedWave +
             ", прорвалось " + ghostsReachedGrandpaThisWave + "/" + spawnedCount +
             " (" + Mathf.RoundToInt(leakRatio * 100f) + "%), " +
-            "множитель следующей волны: " + nextWaveEnemyMultiplier.ToString("0.00"),
+            "количество x" + nextWaveEnemyMultiplier.ToString("0.00") +
+            ", темп появления x" + nextWaveSpawnPaceMultiplier.ToString("0.00"),
             this);
     }
 
@@ -632,12 +661,31 @@ public class TowerDefenceManager : MonoBehaviour
     public void OnGhostDefeated(TowerDefenceGhost ghost, Vector3 position)
     {
         activeGhosts.Remove(ghost);
-        int mushroomReward = ghost != null &&
-            ghost.Type == TowerDefenceGhostType.Boss ? 3 : 1;
+        int mushroomReward = 1;
+        if (ghost != null)
+        {
+            switch (ghost.Type)
+            {
+                case TowerDefenceGhostType.Blue:
+                    mushroomReward = 2;
+                    break;
+                case TowerDefenceGhostType.Red:
+                    mushroomReward = 3;
+                    break;
+                case TowerDefenceGhostType.Black:
+                    mushroomReward = 5;
+                    break;
+                case TowerDefenceGhostType.Boss:
+                    mushroomReward = 10;
+                    break;
+                default:
+                    mushroomReward = 1;
+                    break;
+            }
+        }
+
         CreateMushroomDrop(position, mushroomReward);
-        ShowStatus(mushroomReward > 1
-            ? "Золотой босс повержен! Выпало 3 грибочка!"
-            : "Выпал грибочек — подбери его!");
+        ShowStatus("Выпало грибочков: " + mushroomReward + ". Подбери!");
     }
 
     public void OnGhostReachedGrandpa(TowerDefenceGhost ghost, float remainingHealth)
@@ -669,8 +717,8 @@ public class TowerDefenceManager : MonoBehaviour
             ? targetMushroomHeight / mushroomHeight
             : targetMushroomHeight;
 
-        // Bosses visibly scatter three separate mushrooms rather than a single
-        // pickup that only increments the balance by three.
+        // Each ghost type scatters the exact number of individual pickups
+        // assigned to its reward tier.
         for (int i = 0; i < amount; i++)
         {
             Vector2 scatter = amount == 1
@@ -1739,9 +1787,10 @@ public class TowerDefenceManager : MonoBehaviour
         GUI.Label(new Rect(page.x + 108f, page.y + 120f, page.width - 216f, 392f),
             "• Призраки идут по дорожке к деду. Если доберутся — отнимут у него здоровье.\n\n" +
             "• Нажми на свободную клетку рядом с дорожкой, чтобы построить башню.\n\n" +
-            "• Обычная башня стоит 1 грибочек, пулемётная — 2, пушечная — 4.\n\n" +
+            "• Обычная башня стоит 3 грибочка, пулемётная — 5, пушечная — 8.\n\n" +
+            "• Белый призрак даёт 1 грибочек, синий — 2, красный — 3, чёрный — 5, босс — 10.\n\n" +
             "• Нажми на башню, чтобы увидеть её радиус, продать или улучшить.\n\n" +
-            "• Улучшение увеличивает урон и скорострельность. За каждого призрака выпадает грибочек.\n\n" +
+            "• Улучшение повышает урон и дальность. Количество и скорость появления врагов меняются по итогам волны.\n\n" +
             "• Всего 15 волн. Первая начнётся через 30 секунд; между волнами — 15 секунд.",
             text);
 
