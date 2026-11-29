@@ -694,8 +694,6 @@ public class TowerDefenceManager : MonoBehaviour
             ClearRangePreview();
             ClearBuildCellHighlights();
 
-            statusMessage = "Дедушка пал... Оборона прорвана";
-            statusUntil = float.MaxValue;
             ShowGrandpaDeathScreen();
         }
     }
@@ -706,9 +704,33 @@ public class TowerDefenceManager : MonoBehaviour
             return;
 
         deathScreenShown = true;
+        statusMessage = string.Empty;
+        statusUntil = 0f;
+        grandpaPhrase = string.Empty;
+        phraseUntil = 0f;
+        gameStarted = false;
+        instructionsOpen = false;
+        countdownActive = false;
+        buildMenuOpen = false;
+        selectedTower = null;
+        ClearRangePreview();
+        ClearBuildCellHighlights();
 
-        // DeathMenu is intentionally inactive until defeat. Prefer its
-        // Inspector reference, then search inactive objects in this scene.
+        // Stop remaining enemies so their world-space HP labels are not
+        // left visible behind the defeat menu.
+        for (int i = activeGhosts.Count - 1; i >= 0; i--)
+        {
+            TowerDefenceGhost ghost = activeGhosts[i];
+            if (ghost == null)
+                continue;
+
+            ghost.enabled = false;
+            Destroy(ghost.gameObject);
+        }
+        activeGhosts.Clear();
+
+        // DeathMenu is inactive until defeat. Prefer the Inspector reference,
+        // then search inactive objects in the current scene as a safe fallback.
         GameObject menu = deathMenu;
         if (menu == null)
         {
@@ -726,13 +748,76 @@ public class TowerDefenceManager : MonoBehaviour
             }
         }
 
-        if (menu != null)
-            menu.SetActive(true);
-        else
+        if (menu == null)
+        {
             Debug.LogError("Tower Defence: в сцене не найден объект DeathMenu.", this);
+            Time.timeScale = 0f;
+            return;
+        }
 
-        // Match the Boss/Roguelike defeat flow: freeze gameplay while the
-        // existing death menu handles restart and return-to-menu actions.
+        // Give DeathMenu its own full-screen Overlay canvas. This lets it
+        // render above the scene HUD while the old scene canvas is hidden.
+        GameObject overlayObject = new GameObject(
+            "Tower Defence Defeat Overlay",
+            typeof(RectTransform),
+            typeof(Canvas),
+            typeof(CanvasScaler),
+            typeof(GraphicRaycaster));
+
+        RectTransform overlayRect = overlayObject.GetComponent<RectTransform>();
+        overlayRect.anchorMin = Vector2.zero;
+        overlayRect.anchorMax = Vector2.one;
+        overlayRect.offsetMin = Vector2.zero;
+        overlayRect.offsetMax = Vector2.zero;
+        overlayRect.localScale = Vector3.one;
+
+        Canvas overlayCanvas = overlayObject.GetComponent<Canvas>();
+        overlayCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        overlayCanvas.overrideSorting = true;
+        overlayCanvas.sortingOrder = short.MaxValue;
+
+        CanvasScaler scaler = overlayObject.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
+
+        // DeathMenu is authored as a stretched child of the scene canvas;
+        // the same anchors fill the new overlay canvas exactly.
+        menu.transform.SetParent(overlayObject.transform, false);
+        RectTransform menuRect = menu.GetComponent<RectTransform>();
+        if (menuRect != null)
+        {
+            menuRect.anchorMin = Vector2.zero;
+            menuRect.anchorMax = Vector2.one;
+            menuRect.offsetMin = Vector2.zero;
+            menuRect.offsetMax = Vector2.zero;
+            menuRect.anchoredPosition = Vector2.zero;
+            menuRect.localScale = Vector3.one;
+        }
+
+        // Disable every other Canvas in this scene. The defeat menu and any
+        // canvases nested inside it remain active and interactive.
+        Canvas[] sceneCanvases = Resources.FindObjectsOfTypeAll<Canvas>();
+        for (int i = 0; i < sceneCanvases.Length; i++)
+        {
+            Canvas canvas = sceneCanvases[i];
+            if (canvas == null ||
+                canvas == overlayCanvas ||
+                canvas.gameObject.scene != gameObject.scene ||
+                canvas.transform.IsChildOf(menu.transform))
+                continue;
+
+            canvas.enabled = false;
+            GraphicRaycaster oldRaycaster = canvas.GetComponent<GraphicRaycaster>();
+            if (oldRaycaster != null)
+                oldRaycaster.enabled = false;
+        }
+
+        Cursor.visible = true;
+        Cursor.lockState = CursorLockMode.None;
+        menu.SetActive(true);
+
+        // No black fade or extra defeat caption: only the existing defeat UI.
         Time.timeScale = 0f;
     }
 
@@ -1394,6 +1479,10 @@ public class TowerDefenceManager : MonoBehaviour
 
     private void OnGUI()
     {
+        // Once the defeat overlay is shown, no Tower Defence IMGUI is drawn.
+        if (deathScreenShown)
+            return;
+
         // Keep the health overlay behind inventory/build overlays.
         if (!gameStarted && !instructionsOpen && string.IsNullOrEmpty(statusMessage))
             return;
