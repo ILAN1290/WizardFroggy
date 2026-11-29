@@ -18475,7 +18475,8 @@ MonoBehaviour:
   sellTowerIconSprite: {fileID: 0}
   upgradeTowerIconSprite: {fileID: 0}
   skipWaveIconSprite: {fileID: 0}
-  startingMushrooms: 5
+  deathMenu: {fileID: 175327885}
+  startingMushrooms: 15
   waveRewardItems:
   - {fileID: 11400000, guid: 52104eae654630146a029c62d622345c, type: 2}
   - {fileID: 11400000, guid: 80e0c0c51550e074d8c520b2bd1ad6ce, type: 2}
