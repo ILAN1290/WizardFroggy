@@ -118,6 +118,8 @@ public class TowerDefenceManager : MonoBehaviour
     [Header("Волны и подготовка")]
     [SerializeField, Min(0f)] private float firstWaveDelay = 30f;
     [SerializeField, Min(0f)] private float betweenWaveDelay = 15f;
+    [Tooltip("Пауза между надписью «Этап пройден!» и появлением меню сохранения.")]
+    [SerializeField, Min(0f)] private float stageCompletionMenuDelay = 2.5f;
     [SerializeField] private string[] grandpaPhrases =
     {
         "НЕ ШУМИТЕ, ПРОКАЗНИКИ!",
@@ -180,6 +182,9 @@ public class TowerDefenceManager : MonoBehaviour
     private Texture2D runtimeSellIconTexture;
     private Texture2D runtimeUpgradeIconTexture;
     private bool wavesFinished;
+    private bool completionTransitionStarted;
+    private int ghostsReachedGrandpaThisWave;
+    private float nextWaveEnemyMultiplier = 1f;
     private AudioSource soundSource;
     private AudioSource ambientSource;
     private Canvas grandpaHealthCanvas;
@@ -384,8 +389,10 @@ public class TowerDefenceManager : MonoBehaviour
 
         for (int wave = 1; wave <= totalWaves; wave++)
         {
-            int expectedGhosts = waveSpawner.GetEnemyCountForWave(wave) +
-                (wave == 15 ? 1 : 0);
+            float waveEnemyMultiplier = nextWaveEnemyMultiplier;
+            ghostsReachedGrandpaThisWave = 0;
+            int expectedGhosts = waveSpawner.GetEnemyCountForWave(
+                wave, waveEnemyMultiplier) + (wave == 15 ? 1 : 0);
             if (expectedGhosts <= 0)
             {
                 ReportWaveSetupFailure(
@@ -412,7 +419,8 @@ public class TowerDefenceManager : MonoBehaviour
             PlaySound(waveStartSound, 0.55f);
 
             int spawnedBeforeWave = totalSpawnedGhosts;
-            yield return StartCoroutine(waveSpawner.SpawnWave(wave, this));
+            yield return StartCoroutine(
+                waveSpawner.SpawnWave(wave, this, waveEnemyMultiplier));
 
             if (gameOver)
             {
@@ -447,6 +455,7 @@ public class TowerDefenceManager : MonoBehaviour
             }
 
             completedWaves = wave;
+            UpdateAdaptiveWaveDifficulty(wave, actuallySpawned);
             CreateWaveRewardDrop(wave);
 
             if (wave < totalWaves)
@@ -481,6 +490,48 @@ public class TowerDefenceManager : MonoBehaviour
         }
 
         waveLoopRunning = false;
+    }
+
+    private void UpdateAdaptiveWaveDifficulty(int completedWave, int spawnedCount)
+    {
+        if (spawnedCount <= 0)
+            return;
+
+        float leakRatio = Mathf.Clamp01(
+            ghostsReachedGrandpaThisWave / (float)spawnedCount);
+        float previousMultiplier = nextWaveEnemyMultiplier;
+
+        // Lots of leaks mean the player needs breathing room. A clean defence
+        // raises pressure gradually. The bounded multiplier prevents runaway
+        // difficulty spikes or trivial waves.
+        if (leakRatio >= 0.35f)
+            nextWaveEnemyMultiplier -= 0.14f;
+        else if (leakRatio >= 0.22f)
+            nextWaveEnemyMultiplier -= 0.09f;
+        else if (leakRatio >= 0.10f)
+            nextWaveEnemyMultiplier -= 0.04f;
+        else if (leakRatio <= 0.02f)
+            nextWaveEnemyMultiplier += 0.08f;
+        else if (leakRatio <= 0.06f)
+            nextWaveEnemyMultiplier += 0.03f;
+
+        nextWaveEnemyMultiplier = Mathf.Clamp(nextWaveEnemyMultiplier, 0.70f, 1.35f);
+
+        string adjustment = nextWaveEnemyMultiplier > previousMultiplier + 0.001f
+            ? "усилится"
+            : nextWaveEnemyMultiplier < previousMultiplier - 0.001f
+                ? "станет легче"
+                : "сохранит сложность";
+        string message = "В следующей волне оборона " + adjustment +
+            " (" + Mathf.RoundToInt(nextWaveEnemyMultiplier * 100f) + "%).";
+
+        ShowStatus(message);
+        Debug.Log(
+            "Tower Defence DDA: волна " + completedWave +
+            ", прорвалось " + ghostsReachedGrandpaThisWave + "/" + spawnedCount +
+            " (" + Mathf.RoundToInt(leakRatio * 100f) + "%), " +
+            "множитель следующей волны: " + nextWaveEnemyMultiplier.ToString("0.00"),
+            this);
     }
 
     private void ReportWaveSetupFailure(string message)
@@ -592,6 +643,7 @@ public class TowerDefenceManager : MonoBehaviour
     public void OnGhostReachedGrandpa(TowerDefenceGhost ghost, float remainingHealth)
     {
         activeGhosts.Remove(ghost);
+        ghostsReachedGrandpaThisWave++;
         float damage = Mathf.Max(0f, remainingHealth);
         grandpaHealth = Mathf.Max(0f, grandpaHealth - damage);
         ShowStatus("Призрак добрался до деда: -" + Mathf.CeilToInt(damage) + " HP");
@@ -710,14 +762,33 @@ public class TowerDefenceManager : MonoBehaviour
 
     public void CompleteAfterDoor()
     {
-        if (gameOver || victory || !wavesFinished)
+        if (gameOver || victory || !wavesFinished || completionTransitionStarted)
             return;
 
+        completionTransitionStarted = true;
         victory = true;
-        statusMessage = "Этап пройден!";
+        statusMessage = "ЭТАП ПРОЙДЕН!";
         statusUntil = float.MaxValue;
+        StartCoroutine(OpenSaveMenuAfterStageCompletion());
+    }
+
+    private IEnumerator OpenSaveMenuAfterStageCompletion()
+    {
+        // Use unscaled time so this remains reliable even if another system
+        // pauses gameplay while the completion message is displayed.
+        if (stageCompletionMenuDelay > 0f)
+            yield return new WaitForSecondsRealtime(stageCompletionMenuDelay);
+
         if (SaveGameSystem.Instance != null)
+        {
             SaveGameSystem.Instance.ShowTowerDefenceTransition();
+        }
+        else
+        {
+            Debug.LogError(
+                "Tower Defence: SaveGameSystem отсутствует — меню сохранения не удалось открыть.",
+                this);
+        }
     }
 
     public TowerDefenceGhost FindBestTarget(Vector3 towerPosition, float range)
