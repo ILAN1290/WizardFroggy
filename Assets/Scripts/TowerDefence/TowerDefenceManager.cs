@@ -96,10 +96,10 @@ public class TowerDefenceManager : MonoBehaviour
     [SerializeField, Min(0.1f)] private float bossGhostSize = 2.2f;
 
     [Header("Награда за отбитую волну")]
-    [SerializeField, Min(0)] private int waveRewardBaseMushrooms = 4;
-    [SerializeField, Min(0f)] private float waveRewardGrowthPerWave = 0.4f;
-    [SerializeField, Range(0.1f, 1f)] private float poorDefenseRewardMultiplier = 0.65f;
-    [SerializeField, Min(1f)] private float perfectDefenseRewardMultiplier = 1.5f;
+    [SerializeField, Min(0)] private int waveRewardBaseMushrooms = 6;
+    [SerializeField, Min(0f)] private float waveRewardGrowthPerWave = 0.8f;
+    [SerializeField, Range(0.1f, 1f)] private float poorDefenseRewardMultiplier = 0.8f;
+    [SerializeField, Min(1f)] private float perfectDefenseRewardMultiplier = 1.75f;
 
     [Header("Параметры башен")]
     [SerializeField] private TowerDefenceTowerStats machineGunStats = new TowerDefenceTowerStats
