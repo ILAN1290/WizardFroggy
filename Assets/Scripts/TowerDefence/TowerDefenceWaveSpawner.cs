@@ -64,7 +64,8 @@ public class TowerDefenceWaveSpawner : MonoBehaviour
     public IEnumerator SpawnWave(
         int waveNumber,
         TowerDefenceManager manager,
-        float countMultiplier = 1f)
+        float countMultiplier = 1f,
+        float spawnPaceMultiplier = 1f)
     {
         if (manager == null)
         {
@@ -89,31 +90,34 @@ public class TowerDefenceWaveSpawner : MonoBehaviour
         int blueCount = ScaleEnemyCount(wave.blueGhosts, countMultiplier);
         int redCount = ScaleEnemyCount(wave.redGhosts, countMultiplier);
         int blackCount = ScaleEnemyCount(wave.blackGhosts, countMultiplier);
+        float adjustedSpawnInterval = Mathf.Max(
+            0.05f,
+            spawnInterval / Mathf.Clamp(spawnPaceMultiplier, 0.70f, 1.35f));
 
         // Сначала появляются обычные, затем быстрые и крупные,
         // а чёрные тяжёлые призраки завершают волну.
         for (int i = 0; i < whiteCount; i++)
         {
             manager.SpawnGhost(TowerDefenceGhostType.White);
-            yield return new WaitForSeconds(spawnInterval);
+            yield return new WaitForSeconds(adjustedSpawnInterval);
         }
 
         for (int i = 0; i < blueCount; i++)
         {
             manager.SpawnGhost(TowerDefenceGhostType.Blue);
-            yield return new WaitForSeconds(spawnInterval);
+            yield return new WaitForSeconds(adjustedSpawnInterval);
         }
 
         for (int i = 0; i < redCount; i++)
         {
             manager.SpawnGhost(TowerDefenceGhostType.Red);
-            yield return new WaitForSeconds(spawnInterval);
+            yield return new WaitForSeconds(adjustedSpawnInterval);
         }
 
         for (int i = 0; i < blackCount; i++)
         {
             manager.SpawnGhost(TowerDefenceGhostType.Black);
-            yield return new WaitForSeconds(spawnInterval);
+            yield return new WaitForSeconds(adjustedSpawnInterval);
         }
     }
 }
