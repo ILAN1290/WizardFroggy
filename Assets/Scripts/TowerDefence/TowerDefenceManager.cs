@@ -201,6 +201,7 @@ public class TowerDefenceManager : MonoBehaviour
 
     public bool IsGameSessionRunning =>
         (gameStarted || instructionsOpen) && !gameOver && !victory;
+    public bool AreWavesFinished => wavesFinished;
     public bool IsGameOver => gameOver || victory;
     public float TowerSpeedMultiplier =>
         Time.time < speedPotionUntil ? speedPotionMultiplier : 1f;
@@ -810,8 +811,16 @@ public class TowerDefenceManager : MonoBehaviour
 
     public void CompleteAfterDoor()
     {
-        if (gameOver || victory || !wavesFinished || completionTransitionStarted)
+        if (gameOver || victory || completionTransitionStarted)
             return;
+
+        if (!wavesFinished)
+        {
+            Debug.LogWarning(
+                "Tower Defence: игрок коснулся двери, но все волны ещё не завершены.",
+                this);
+            return;
+        }
 
         completionTransitionStarted = true;
         victory = true;
