@@ -53,7 +53,6 @@ public class TowerDefenceSceneController : MonoBehaviour
     private Collider2D centralDoorCollider;
     private Collider2D doorTouchTrigger;
     private float doorCrossingY;
-    private float doorUnlockFrogY;
     private Tile runtimeRoadTile;
     private Tile runtimeRoadStartTile;
     private bool doorOpened;
@@ -795,7 +794,6 @@ public class TowerDefenceSceneController : MonoBehaviour
             }
 
             doorOpened = true;
-            doorUnlockFrogY = frog.position.y;
             ApplyDoorTileSprites(openDoorTileSprites);
             if (centralDoorCollider != null)
                 centralDoorCollider.enabled = false;
@@ -823,18 +821,35 @@ public class TowerDefenceSceneController : MonoBehaviour
             !doorTouchTrigger.enabled || frog == null)
             return false;
 
-        // The wall opening is narrow, so the frog must stay aligned with its
-        // centre. Complete only after the frog has actually advanced through
-        // the doorway, not merely when the key is used next to the door.
-        float allowedHalfWidth = Mathf.Max(0.4f, doorPassageWidth * 0.5f) + 0.2f;
-        bool insideDoorway = Mathf.Abs(
-            frog.position.x - centralDoorPosition.x) <= allowedHalfWidth;
-        float requiredY = Mathf.Max(
-            doorCrossingY + 0.20f,
-            doorUnlockFrogY + 0.35f);
-        bool hasPassedDoor = frog.position.y >= requiredY;
+        // Compare only X/Y: Collider2D belongs to the XY physics plane, while
+        // Bounds.Intersects also checks Z and can miss sprites at different depths.
+        Collider2D[] playerColliders = frog.GetComponentsInChildren<Collider2D>(true);
+        Bounds doorBounds = doorTouchTrigger.bounds;
 
-        return insideDoorway && hasPassedDoor;
+        for (int i = 0; i < playerColliders.Length; i++)
+        {
+            Collider2D playerCollider = playerColliders[i];
+            if (playerCollider == null || !playerCollider.enabled ||
+                !playerCollider.gameObject.activeInHierarchy)
+                continue;
+
+            Bounds playerBounds = playerCollider.bounds;
+            bool overlapsIn2D =
+                playerBounds.min.x <= doorBounds.max.x &&
+                playerBounds.max.x >= doorBounds.min.x &&
+                playerBounds.min.y <= doorBounds.max.y &&
+                playerBounds.max.y >= doorBounds.min.y;
+
+            if (overlapsIn2D)
+                return true;
+        }
+
+        // Fallback for player prefabs whose visible root has no enabled collider.
+        Vector2 frogPosition = frog.position;
+        Vector2 closestPoint = new Vector2(
+            Mathf.Clamp(frogPosition.x, doorBounds.min.x, doorBounds.max.x),
+            Mathf.Clamp(frogPosition.y, doorBounds.min.y, doorBounds.max.y));
+        return Vector2.Distance(frogPosition, closestPoint) <= 0.25f;
     }
 
     private void HandleAllWavesDefeated()
