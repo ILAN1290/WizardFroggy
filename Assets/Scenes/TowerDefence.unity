@@ -2704,7 +2704,7 @@ Tilemap:
       - {fileID: -1813057320, guid: 23eca46208a3f284ca419cd06566924f, type: 3}
       - {fileID: -1995450908, guid: 23eca46208a3f284ca419cd06566924f, type: 3}
       - {fileID: -542268665, guid: 23eca46208a3f284ca419cd06566924f, type: 3}
-      m_AnimationSpeed: 5.0000005
+      m_AnimationSpeed: 5
       m_AnimationTimeOffset: 0
       m_Flags: 0
   - first: {x: -7, y: -7, z: 0}
@@ -6437,6 +6437,15 @@ MonoBehaviour:
   autoStart: 0
   additionalEffectsAnimator: {fileID: 897289141}
   driveRageAnimation: 1
+  adaptiveTacticsEnabled: 1
+  highSkillThreshold: 0.68
+  lowPlayerHealthThreshold: 0.3
+  lowBossHealthThreshold: 0.25
+  lowHealthPauseMultiplier: 1.3
+  highSkillPauseMultiplier: 0.78
+  lowHealthHeadCountMultiplier: 0.75
+  highSkillHeadCountMultiplier: 1.25
+  logAdaptiveDecisions: 1
   onWaveStart:
     m_PersistentCalls:
       m_Calls: []
@@ -18332,7 +18341,7 @@ MonoBehaviour:
   frogStartX: 10.5
   frogWalkSpeed: 3.8
   centralDoorPosition: {x: 0, y: 3, z: 0}
-  centralDoorColliderSize: {x: 3, y: 2.5}
+  centralDoorColliderSize: {x: 0, y: 2}
   doorPassageWidth: 1.25
   doorTileSize: 1
   doorVerticalOffset: 0
@@ -18495,11 +18504,11 @@ MonoBehaviour:
   redGhostHealth: 140
   redGhostSpeedMultiplier: 1
   redGhostSize: 1.05
-  blackGhostHealth: 260
-  blackGhostSpeedMultiplier: 0.75
+  blackGhostHealth: 180
+  blackGhostSpeedMultiplier: 0.8
   blackGhostSize: 1.15
   bossGhostHealth: 10000
-  bossGhostSpeed: 0.45
+  bossGhostSpeed: 0.33
   bossGhostSize: 2.2
   waveRewardBaseMushrooms: 6
   waveRewardGrowthPerWave: 0.8
