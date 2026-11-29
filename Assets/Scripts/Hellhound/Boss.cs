@@ -47,6 +47,7 @@ public class Boss : MonoBehaviour
     public Vector2 ArenaSize { get { return arenaSize; } }
     public Vector2 PlayerPos { get { return PlayerRb != null ? PlayerRb.position : (Vector2)Player.position; } }
     public float CurrentHealth { get { return Mathf.Max(0f, currentHealth); } }
+    public float MaxHealth { get { return maxHealth; } }
 
     private void Awake()
     {
