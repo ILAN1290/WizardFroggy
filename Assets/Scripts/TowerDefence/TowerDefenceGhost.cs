@@ -56,6 +56,12 @@ public class TowerDefenceGhost : MonoBehaviour
         body.bodyType = RigidbodyType2D.Kinematic;
         body.gravityScale = 0f;
         body.freezeRotation = true;
+        body.simulated = true;
+        // Synchronize the physics body with the spawn point immediately.
+        // Otherwise the first physics tick can read the Rigidbody's old origin
+        // while the Transform already shows the route's actual start.
+        if (route != null && route.Length > 0)
+            body.position = route[0];
 
         CircleCollider2D collider = GetComponent<CircleCollider2D>();
         collider.isTrigger = true;
