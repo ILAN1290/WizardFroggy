@@ -4030,10 +4030,8 @@ MonoBehaviour:
   directionChangeInterval: 5
   rechargeTime: 1
   windSound: {fileID: 8300000, guid: 0e1efe8633053fa45983d2be66acab90, type: 3}
-  tornadoVisual: {fileID: 512517767}
-  placeholderIfEmpty: 1
+  tornadoVisual: {fileID: 0}
   visualSpin: 0
-  placeholderColor: {r: 0.7, g: 0.92, b: 1, a: 0.7}
   vortexDuration: 20
   vortexRadius: 10
   pullForce: 10000
@@ -4041,6 +4039,15 @@ MonoBehaviour:
   falloffPower: 0.75
   deadZone: 0.2
   vortexMoveSpeed: 2.5
+  tornadoSpriteSheetResourcePath: Tornado_SpriteSheet_4x2
+  tornadoSpriteSheetColumns: 4
+  tornadoSpriteSheetRows: 2
+  tornadoFramesPerSecond: 10
+  tornadoIntroDuration: 0.45
+  tornadoOutroDuration: 0.45
+  tornadoWorldSize: {x: 2.4, y: 3.2}
+  tornadoSortingLayer: Default
+  tornadoSortingOrder: 30
   waveSource: {fileID: 490827559}
   waveCount: 5
   waveTelegraph: 0.9
@@ -7753,7 +7760,7 @@ SpriteRenderer:
   m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: 0
   m_SortingLayer: 0
-  m_SortingOrder: 2
+  m_SortingOrder: 60
   m_MaskInteraction: 0
   m_Sprite: {fileID: 21300000, guid: 07df931a772281a44b6c26e8951b89a7, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
@@ -7947,7 +7954,7 @@ Canvas:
   m_PlaneDistance: 100
   m_PixelPerfect: 0
   m_ReceivesEvents: 1
-  m_OverrideSorting: 0
+  m_OverrideSorting: 1
   m_OverridePixelPerfect: 0
   m_SortingBucketNormalizedSize: 0
   m_VertexColorAlwaysGammaSpace: 0
@@ -7955,7 +7962,7 @@ Canvas:
   m_AdditionalShaderChannelsFlag: 25
   m_UpdateRectTransformForStandalone: 0
   m_SortingLayerID: 0
-  m_SortingOrder: 10
+  m_SortingOrder: 100
   m_TargetDisplay: 0
 --- !u!224 &1368409277
 RectTransform:
@@ -8260,6 +8267,8 @@ MonoBehaviour:
   abcText: "\u0410\u0437\u0431\u0443\u043A\u0430"
   manaBar: {fileID: 1759380282}
   leafletSound: {fileID: 8300000, guid: f6d9ab08a358aca4b900d23907d27065, type: 3}
+  leafletSortingLayer: Default
+  leafletSortingOrder: 60
 --- !u!1 &1394360428
 GameObject:
   m_ObjectHideFlags: 0
