@@ -162,7 +162,9 @@ public sealed class BossNeuralDDA
         Forward(decision.Inputs, out hidden, out logits);
 
         float[] outputGradient = new float[OutputCount];
-        float gradientScale = advantage / trainedGroupCount;
+        float policyTemperature = Mathf.Clamp(decision.Temperature, 0.25f, 3f);
+        // Производная softmax(logits / temperature) содержит множитель 1 / temperature.
+        float gradientScale = advantage / trainedGroupCount / policyTemperature;
 
         for (int group = 0; group < GroupCount; group++)
         {
@@ -177,7 +179,7 @@ public sealed class BossNeuralDDA
                 continue;
 
             float[] probabilities = Softmax(
-                logits, offset, size, Mathf.Clamp(decision.Temperature, 0.25f, 3f));
+                logits, offset, size, policyTemperature);
             for (int action = 0; action < size; action++)
             {
                 float target = action == chosenAction ? 1f : 0f;
