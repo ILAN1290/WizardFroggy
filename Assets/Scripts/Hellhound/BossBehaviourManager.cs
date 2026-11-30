@@ -81,7 +81,6 @@ public class BossBehaviourManager : MonoBehaviour
     private BossNeuralDDA.Decision activeDecision;
     private List<BossAttack> activeHeads;
     private List<int> activeAttacks;
-    private Phase activePhase;
 
     // Параметры, собираемые только во время атакующей волны.
     private bool isCollectingPlayerData;
@@ -245,7 +244,6 @@ public class BossBehaviourManager : MonoBehaviour
             activeDecision = decision;
             activeHeads = new List<BossAttack>(heads);
             activeAttacks = new List<int>(selectedAttacks);
-            activePhase = phase;
 
             for (int i = 0; i < heads.Count; i++)
             {
@@ -379,7 +377,6 @@ public class BossBehaviourManager : MonoBehaviour
         activeDecision = null;
         activeHeads = null;
         activeAttacks = null;
-        activePhase = null;
         onWaveEnd?.Invoke();
     }
 
@@ -523,7 +520,7 @@ public class BossBehaviourManager : MonoBehaviour
         // Слишком лёгкая и слишком тяжёлая волны получают меньшую оценку.
         float pressureError = Mathf.Abs(damageTaken - targetDamage) /
             Mathf.Max(targetDamage, maxPlayerHealth * 0.05f);
-        float pressureQuality = Mathf.Clamp(1f - pressureError, -1f, 1f);
+        float pressureQuality = Mathf.Clamp(1f - 2f * pressureError, -1f, 1f);
 
         float expectedBossDamage = Mathf.Max(
             1f,
