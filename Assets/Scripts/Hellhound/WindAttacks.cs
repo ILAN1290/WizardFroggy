@@ -14,10 +14,8 @@ public class WindAttacks : BossAttack
     [SerializeField] private AudioClip windSound;
 
     [Header("Атака 1 — Торнадо")]
-    [SerializeField] private GameObject tornadoVisual;      // свой спрайт, можно пусто
-    [SerializeField] private bool placeholderIfEmpty = true; // заглушка, пока спрайта нет
-    [SerializeField] private float visualSpin = 240f;
-    [SerializeField] private Color placeholderColor = new Color(0.7f, 0.92f, 1f, 0.7f);
+    [SerializeField] private GameObject tornadoVisual;
+    [SerializeField] private float visualSpin = 0f;
     [SerializeField] private float vortexDuration = 14f;
     [SerializeField] private float vortexRadius = 5f;
     [SerializeField] private float pullForce = 5500f;
@@ -85,76 +83,102 @@ public class WindAttacks : BossAttack
     private void InitializeTornadoVisual()
     {
         Texture2D sheet = Resources.Load<Texture2D>(tornadoSpriteSheetResourcePath);
-        if (sheet != null && tornadoSpriteSheetColumns > 0 && tornadoSpriteSheetRows > 0 &&
-            sheet.width % tornadoSpriteSheetColumns == 0 &&
-            sheet.height % tornadoSpriteSheetRows == 0)
+        if (sheet == null)
         {
-            int frameWidth = sheet.width / tornadoSpriteSheetColumns;
-            int frameHeight = sheet.height / tornadoSpriteSheetRows;
-            int frameCount = tornadoSpriteSheetColumns * tornadoSpriteSheetRows;
-            tornadoFrames = new Sprite[frameCount];
-
-            // Sprite.Create uses a bottom-left origin, while the sheet is authored
-            // and numbered from the top-left corner.
-            for (int i = 0; i < frameCount; i++)
-            {
-                int column = i % tornadoSpriteSheetColumns;
-                int rowFromTop = i / tornadoSpriteSheetColumns;
-                int rowFromBottom = tornadoSpriteSheetRows - 1 - rowFromTop;
-                Rect frameRect = new Rect(
-                    column * frameWidth,
-                    rowFromBottom * frameHeight,
-                    frameWidth,
-                    frameHeight);
-
-                tornadoFrames[i] = Sprite.Create(
-                    sheet,
-                    frameRect,
-                    new Vector2(0.5f, 0.5f),
-                    64f);
-                tornadoFrames[i].name = "Tornado_" + (i + 1).ToString("00");
-            }
-        }
-        else
-        {
-            Debug.LogWarning(
-                "WindAttacks: не удалось загрузить спрайт-лист торнадо из Resources/" +
-                tornadoSpriteSheetResourcePath + ". Будет использована резервная графика.",
+            Debug.LogError(
+                "WindAttacks: не найден спрайт-лист Resources/" +
+                tornadoSpriteSheetResourcePath + ". Визуал торнадо отключён.",
                 this);
+            return;
         }
 
-        if (tornadoVisual == null && tornadoFrames.Length > 0)
+        if (tornadoSpriteSheetColumns < 1 || tornadoSpriteSheetRows < 1 ||
+            sheet.width % tornadoSpriteSheetColumns != 0 ||
+            sheet.height % tornadoSpriteSheetRows != 0)
+        {
+            Debug.LogError(
+                "WindAttacks: размеры спрайт-листа " + sheet.width + "x" + sheet.height +
+                " не делятся на сетку " + tornadoSpriteSheetColumns + "x" +
+                tornadoSpriteSheetRows + ".",
+                this);
+            return;
+        }
+
+        int frameWidth = sheet.width / tornadoSpriteSheetColumns;
+        int frameHeight = sheet.height / tornadoSpriteSheetRows;
+        int frameCount = tornadoSpriteSheetColumns * tornadoSpriteSheetRows;
+        tornadoFrames = new Sprite[frameCount];
+
+        // Sprite.Create uses a bottom-left origin, while the sheet is numbered top-to-bottom.
+        for (int i = 0; i < frameCount; i++)
+        {
+            int column = i % tornadoSpriteSheetColumns;
+            int rowFromTop = i / tornadoSpriteSheetColumns;
+            int rowFromBottom = tornadoSpriteSheetRows - 1 - rowFromTop;
+            Rect frameRect = new Rect(
+                column * frameWidth,
+                rowFromBottom * frameHeight,
+                frameWidth,
+                frameHeight);
+
+            tornadoFrames[i] = Sprite.Create(
+                sheet,
+                frameRect,
+                new Vector2(0.5f, 0.5f),
+                64f);
+            tornadoFrames[i].name = "Tornado_" + (i + 1).ToString("00");
+        }
+
+        if (tornadoFrames.Length < 8)
+        {
+            Debug.LogError(
+                "WindAttacks: для анимации торнадо требуется не менее 8 кадров.",
+                this);
+            return;
+        }
+
+        if (tornadoVisual == null)
         {
             tornadoVisual = new GameObject("Mops Tornado Visual");
             generatedTornadoVisual = true;
             tornadoVisual.AddComponent<SpriteRenderer>();
         }
 
-        if (tornadoVisual != null)
-        {
-            tornadoSpriteRenderer = tornadoVisual.GetComponent<SpriteRenderer>();
-            if (tornadoSpriteRenderer == null)
-                tornadoSpriteRenderer = tornadoVisual.GetComponentInChildren<SpriteRenderer>(true);
+        // Disable the old scene Animator so it cannot overwrite our sprites each frame.
+        Animator[] oldAnimators = tornadoVisual.GetComponentsInChildren<Animator>(true);
+        for (int i = 0; i < oldAnimators.Length; i++)
+            if (oldAnimators[i] != null)
+                oldAnimators[i].enabled = false;
 
-            if (tornadoSpriteRenderer == null && tornadoFrames.Length > 0)
-                tornadoSpriteRenderer = tornadoVisual.AddComponent<SpriteRenderer>();
+        tornadoSpriteRenderer = tornadoVisual.GetComponent<SpriteRenderer>();
+        if (tornadoSpriteRenderer == null)
+            tornadoSpriteRenderer = tornadoVisual.GetComponentInChildren<SpriteRenderer>(true);
+        if (tornadoSpriteRenderer == null)
+            tornadoSpriteRenderer = tornadoVisual.AddComponent<SpriteRenderer>();
 
-            if (tornadoSpriteRenderer != null && tornadoFrames.Length > 0)
-            {
-                tornadoSpriteRenderer.sprite = tornadoFrames[0];
-                tornadoSpriteRenderer.color = Color.white;
-                tornadoSpriteRenderer.sortingLayerName = tornadoSortingLayer;
-                tornadoSpriteRenderer.sortingOrder = tornadoSortingOrder;
+        tornadoVisual.transform.localScale = Vector3.one;
+        tornadoSpriteRenderer.transform.localPosition = Vector3.zero;
+        tornadoSpriteRenderer.transform.localRotation = Quaternion.identity;
+        tornadoSpriteRenderer.sprite = tornadoFrames[0];
+        tornadoSpriteRenderer.color = Color.white;
+        tornadoSpriteRenderer.sortingLayerName = tornadoSortingLayer;
+        tornadoSpriteRenderer.sortingOrder = tornadoSortingOrder;
 
-                // Each frame is 48x64 pixels at 64 PPU (0.75x1 world units).
-                tornadoVisual.transform.localScale = new Vector3(
-                    Mathf.Max(0.01f, tornadoWorldSize.x) / 0.75f,
-                    Mathf.Max(0.01f, tornadoWorldSize.y),
-                    1f);
-            }
+        // Compute scale from actual frame bounds (48x64 px at 64 PPU = 0.75x1 units).
+        Vector2 nativeSize = tornadoFrames[0].bounds.size;
+        tornadoSpriteRenderer.transform.localScale = new Vector3(
+            Mathf.Max(0.01f, tornadoWorldSize.x) / Mathf.Max(0.001f, nativeSize.x),
+            Mathf.Max(0.01f, tornadoWorldSize.y) / Mathf.Max(0.001f, nativeSize.y),
+            1f);
 
-            tornadoVisual.SetActive(false);
-        }
+        Debug.Log(
+            "WindAttacks: загружено " + tornadoFrames.Length + " кадров торнадо; " +
+            "размер кадра " + nativeSize.x.ToString("0.00") + "x" +
+            nativeSize.y.ToString("0.00") + ", целевой размер " +
+            tornadoWorldSize.x.ToString("0.00") + "x" + tornadoWorldSize.y.ToString("0.00") + ".",
+            this);
+
+        tornadoVisual.SetActive(false);
     }
 
     private void SetTornadoAnimationFrame(float elapsed)
@@ -281,17 +305,7 @@ public class WindAttacks : BossAttack
         Vector2 target = boss.RandomPoint(2f);
         Rigidbody2D rb = boss.PlayerRb;
 
-        bool usePlaceholder = tornadoSpriteRenderer == null && placeholderIfEmpty;
-        LineRenderer spiral = null, core = null, outer = null;
-
-        if (usePlaceholder)
-        {
-            spiral = NewRing(placeholderColor, 0.16f, false);
-            BossFx.SetSpiral(spiral, vortexRadius * 0.55f, 3f);
-            core = NewRing(new Color(1f, 1f, 1f, 0.5f), 0.1f);
-            outer = NewRing(new Color(placeholderColor.r, placeholderColor.g, placeholderColor.b, 0.18f), 0.06f);
-        }
-        else if (tornadoVisual != null)
+        if (tornadoVisual != null && tornadoSpriteRenderer != null)
         {
             tornadoVisual.transform.position = pos;
             tornadoVisual.SetActive(true);
@@ -305,23 +319,15 @@ public class WindAttacks : BossAttack
         {
             t += Time.deltaTime;
             pos = Vector2.MoveTowards(pos, target, vortexMoveSpeed * Time.deltaTime);
-            if ((pos - target).sqrMagnitude < 0.05f) target = boss.RandomPoint(2f);
+            if ((pos - target).sqrMagnitude < 0.05f)
+                target = boss.RandomPoint(2f);
 
-            float pulse = 1f + 0.08f * Mathf.Sin(t * 8f);
-
-            if (usePlaceholder)
-            {
-                spiral.transform.position = pos;
-                spiral.transform.Rotate(0f, 0f, visualSpin * Time.deltaTime);
-                spiral.transform.localScale = new Vector3(pulse, pulse, 1f);
-                BossFx.SetCircle(core, pos, 0.45f * pulse);
-                BossFx.SetCircle(outer, pos, vortexRadius);
-            }
-            else if (tornadoVisual != null)
+            if (tornadoVisual != null && tornadoSpriteRenderer != null)
             {
                 tornadoVisual.transform.position = pos;
                 SetTornadoAnimationFrame(t);
-                if (visualSpin != 0f) tornadoVisual.transform.Rotate(0f, 0f, visualSpin * Time.deltaTime);
+                if (visualSpin != 0f)
+                    tornadoVisual.transform.Rotate(0f, 0f, visualSpin * Time.deltaTime);
             }
 
             if (rb != null)
@@ -350,20 +356,8 @@ public class WindAttacks : BossAttack
             yield return null;
         }
 
-        if (tornadoVisual != null) tornadoVisual.SetActive(false);
-    }
-
-    private void OnDestroy()
-    {
-        if (tornadoFrames != null)
-        {
-            for (int i = 0; i < tornadoFrames.Length; i++)
-                if (tornadoFrames[i] != null)
-                    Destroy(tornadoFrames[i]);
-        }
-
-        if (generatedTornadoVisual && tornadoVisual != null)
-            Destroy(tornadoVisual);
+        if (tornadoVisual != null)
+            tornadoVisual.SetActive(false);
     }
 
     // ================= 2: ударная волна =================

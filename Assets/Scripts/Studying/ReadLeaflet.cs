@@ -16,6 +16,47 @@ public class ReadLeaflet : MonoBehaviour
     [SerializeField] private GameObject manaBar;
 
     [SerializeField] private AudioClip leafletSound;
+
+    [Header("Слои обучающего листка")]
+    [SerializeField] private string leafletSortingLayer = "Default";
+    [SerializeField, Min(51)] private int leafletSortingOrder = 60;
+    private SpriteRenderer leafletBackgroundRenderer;
+
+    private void Awake()
+    {
+        CacheLeafletBackground();
+        ApplyLeafletSortingOrder();
+    }
+
+    private void LateUpdate()
+    {
+        // Keep the paper above the boss after the opening animation evaluates.
+        if (leaflet != null && leaflet.activeInHierarchy)
+            ApplyLeafletSortingOrder();
+    }
+
+    private void CacheLeafletBackground()
+    {
+        if (leaflet == null)
+            return;
+
+        leafletBackgroundRenderer = leaflet.GetComponent<SpriteRenderer>();
+        if (leafletBackgroundRenderer == null)
+            leafletBackgroundRenderer = leaflet.GetComponentInChildren<SpriteRenderer>(true);
+    }
+
+    private void ApplyLeafletSortingOrder()
+    {
+        if (leafletBackgroundRenderer == null)
+            CacheLeafletBackground();
+
+        if (leafletBackgroundRenderer == null)
+            return;
+
+        leafletBackgroundRenderer.sortingLayerName = leafletSortingLayer;
+        leafletBackgroundRenderer.sortingOrder = Mathf.Max(51, leafletSortingOrder);
+    }
+
     private void Update()
     {
         if(InputManager.instance.Confirm)
@@ -44,6 +85,7 @@ public class ReadLeaflet : MonoBehaviour
                 break;
         }
         leaflet.SetActive(true);
+        ApplyLeafletSortingOrder();
         leafletAnimator.SetTrigger("Open");
 
     }
