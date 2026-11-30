@@ -76,6 +76,13 @@ public class BossBehaviourManager : MonoBehaviour
     private int completedWaves;
     private float lastReward;
 
+    // Состояние активной волны нужно, чтобы сохранить опыт даже при прерывании боя.
+    private bool activeWave;
+    private BossNeuralDDA.Decision activeDecision;
+    private List<BossAttack> activeHeads;
+    private List<int> activeAttacks;
+    private Phase activePhase;
+
     // Параметры, собираемые только во время атакующей волны.
     private bool isCollectingPlayerData;
     private float sampleDuration;
@@ -173,10 +180,6 @@ public class BossBehaviourManager : MonoBehaviour
     [ContextMenu("Нейросеть — остановить бой")]
     public void StopBattle()
     {
-        StopAllCoroutines();
-        loop = null;
-        isCollectingPlayerData = false;
-
         if (boss == null) boss = Boss.Instance;
         if (boss != null)
         {
@@ -185,6 +188,14 @@ public class BossBehaviourManager : MonoBehaviour
             if (boss.bul != null) boss.bul.Stop();
         }
 
+        // GameManager останавливает бой и при смерти игрока.
+        // Фиксируем такую волну с низкой наградой, а не теряем обучающий пример.
+        if (activeWave)
+            CompleteActiveWave();
+
+        StopAllCoroutines();
+        loop = null;
+        isCollectingPlayerData = false;
         SaveNeuralModel();
     }
 
@@ -230,6 +241,11 @@ public class BossBehaviourManager : MonoBehaviour
             }
 
             BeginPlayerSample();
+            activeWave = true;
+            activeDecision = decision;
+            activeHeads = new List<BossAttack>(heads);
+            activeAttacks = new List<int>(selectedAttacks);
+            activePhase = phase;
 
             for (int i = 0; i < heads.Count; i++)
             {
@@ -254,29 +270,7 @@ public class BossBehaviourManager : MonoBehaviour
                 if (heads[i] != null && heads[i].isRunning)
                     heads[i].Stop();
 
-            EndPlayerSample();
-
-            if (decision != null)
-            {
-                lastReward = CalculateWaveReward(lastProfile);
-                if (onlineTrainingEnabled)
-                    neuralModel.Train(decision, lastReward, learningRate, rewardBaselineSmoothing);
-
-                SaveNeuralModel();
-                if (writeExperimentCsv)
-                    AppendExperimentMetrics(heads, selectedAttacks, lastProfile, decision, lastReward);
-
-                if (logAdaptiveDecisions)
-                {
-                    Debug.Log(
-                        "Boss Neural DDA: reward=" + lastReward.ToString("0.000", CultureInfo.InvariantCulture) +
-                        "; обновлений сети=" + neuralModel.UpdateCount +
-                        "; baseline=" + neuralModel.RewardBaseline.ToString("0.000", CultureInfo.InvariantCulture));
-                }
-            }
-
-            completedWaves++;
-            onWaveEnd?.Invoke();
+            CompleteActiveWave();
 
             float pause = Mathf.Max(0.2f, phase.pauseBetweenWaves * effectivePauseMultiplier);
             yield return new WaitForSeconds(pause);
@@ -351,6 +345,42 @@ public class BossBehaviourManager : MonoBehaviour
             (lastAttack[2] + 1) / 3f,                                   // 15: последняя атака Була
             Mathf.Clamp01(completedWaves / 40f)                         // 16: нормализованный номер волны
         };
+    }
+
+    private void CompleteActiveWave()
+    {
+        if (!activeWave)
+            return;
+
+        if (isCollectingPlayerData)
+            EndPlayerSample();
+
+        if (activeDecision != null)
+        {
+            lastReward = CalculateWaveReward(lastProfile);
+            if (onlineTrainingEnabled && neuralModel != null)
+                neuralModel.Train(activeDecision, lastReward, learningRate, rewardBaselineSmoothing);
+
+            SaveNeuralModel();
+            if (writeExperimentCsv && activeHeads != null && activeAttacks != null)
+                AppendExperimentMetrics(activeHeads, activeAttacks, lastProfile, activeDecision, lastReward);
+
+            if (logAdaptiveDecisions && neuralModel != null)
+            {
+                Debug.Log(
+                    "Boss Neural DDA: reward=" + lastReward.ToString("0.000", CultureInfo.InvariantCulture) +
+                    "; обновлений сети=" + neuralModel.UpdateCount +
+                    "; baseline=" + neuralModel.RewardBaseline.ToString("0.000", CultureInfo.InvariantCulture));
+            }
+        }
+
+        completedWaves++;
+        activeWave = false;
+        activeDecision = null;
+        activeHeads = null;
+        activeAttacks = null;
+        activePhase = null;
+        onWaveEnd?.Invoke();
     }
 
     private void PickNeuralActions(
@@ -699,7 +729,7 @@ public class BossBehaviourManager : MonoBehaviour
                     actions[HeadIndex(heads[i])] = selectedAttacks[i];
 
                 writer.WriteLine(string.Join(",",
-                    completedWaves.ToString(CultureInfo.InvariantCulture),
+                    (completedWaves + 1).ToString(CultureInfo.InvariantCulture),
                     "neural",
                     profile.healthRatio.ToString("0.000", CultureInfo.InvariantCulture),
                     profile.movementRatio.ToString("0.000", CultureInfo.InvariantCulture),
