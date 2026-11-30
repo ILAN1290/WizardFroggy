@@ -1,10 +1,12 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using UnityEngine;
 using UnityEngine.Events;
 
-// Тактический директор босса: выбирает совместимые комбинации голов и атак,
-// учитывая стиль игрока, его здоровье и эффективность в бою.
+// Управляет боем с Цербером. Адаптивные решения принимает нейросеть BossNeuralDDA.
 public class BossBehaviourManager : MonoBehaviour
 {
     [System.Serializable]
@@ -12,10 +14,9 @@ public class BossBehaviourManager : MonoBehaviour
     {
         public string name = "Фаза";
         public float hpFrom = 0f;
-        [Range(0f, 1f)] public float oldAttackChance = 0.5f;
         [Range(1, 3)] public int headsAtOnce = 2;
-        public float pauseBetweenWaves = 1.5f;
-        public float waveTimeout = 26f;
+        [Min(0.2f)] public float pauseBetweenWaves = 1.5f;
+        [Min(1f)] public float waveTimeout = 26f;
     }
 
     private sealed class PlayerCombatProfile
@@ -33,13 +34,10 @@ public class BossBehaviourManager : MonoBehaviour
         public string style = "Сбалансированный";
     }
 
-    private enum TacticalPattern
+    private sealed class HeadCandidate
     {
-        Balanced,
-        PunishStationary,
-        CounterKiting,
-        AntiParry,
-        CounterAggression
+        public int headIndex;
+        public float confidence;
     }
 
     [SerializeField] private Boss boss;
@@ -50,28 +48,35 @@ public class BossBehaviourManager : MonoBehaviour
     [SerializeField] private Animator additionalEffectsAnimator;
     [SerializeField] private bool driveRageAnimation = true;
 
-    [Header("Адаптивная тактика")]
-    [SerializeField] private bool adaptiveTacticsEnabled = true;
-    [SerializeField, Range(0f, 1f)] private float highSkillThreshold = 0.68f;
-    [SerializeField, Range(0f, 1f)] private float lowPlayerHealthThreshold = 0.30f;
-    [SerializeField, Range(0f, 1f)] private float lowBossHealthThreshold = 0.25f;
-    [SerializeField, Min(0.1f)] private float lowHealthPauseMultiplier = 1.30f;
-    [SerializeField, Range(0.3f, 1.5f)] private float highSkillPauseMultiplier = 0.78f;
-    [SerializeField, Range(0.5f, 1.5f)] private float lowHealthHeadCountMultiplier = 0.75f;
-    [SerializeField, Range(0.5f, 1.5f)] private float highSkillHeadCountMultiplier = 1.25f;
+    [Header("Нейросетевая DDA")]
+    [SerializeField] private bool neuralDDAEnabled = true;
+    [SerializeField] private bool onlineTrainingEnabled = true;
+    [SerializeField, Range(0.25f, 3f)] private float neuralTemperature = 1.15f;
+    [SerializeField, Range(0.0001f, 0.05f)] private float learningRate = 0.003f;
+    [SerializeField, Range(0.01f, 0.5f)] private float rewardBaselineSmoothing = 0.08f;
+    [SerializeField] private int randomSeed = 130;
     [SerializeField] private bool logAdaptiveDecisions = true;
+    [SerializeField] private bool writeExperimentCsv = true;
+
+    [Header("Сбор статистики игрока")]
+    [SerializeField, Range(0.01f, 0.5f)] private float targetPlayerDamagePerWave = 0.12f;
+    [SerializeField, Range(0.01f, 0.5f)] private float targetBossDamagePerWave = 0.12f;
 
     public UnityEvent onWaveStart;
     public UnityEvent onWaveEnd;
 
     private Coroutine loop;
     private readonly int[] lastAttack = new int[3] { -1, -1, -1 };
-    private int previousMask = -1;
     private readonly Phase fallback = new Phase();
     private PlayerCombatProfile lastProfile = new PlayerCombatProfile();
 
-    // Статистика собирается только во время волн, чтобы меню и паузы
-    // не искажали оценку поведения игрока.
+    private BossNeuralDDA neuralModel;
+    private string modelPath;
+    private string metricsPath;
+    private int completedWaves;
+    private float lastReward;
+
+    // Параметры, собираемые только во время атакующей волны.
     private bool isCollectingPlayerData;
     private float sampleDuration;
     private float movingDuration;
@@ -87,15 +92,35 @@ public class BossBehaviourManager : MonoBehaviour
     private Parry trackedParry;
     private PlayerEffects trackedEffects;
 
+    public int NeuralUpdateCount
+    {
+        get { return neuralModel != null ? neuralModel.UpdateCount : 0; }
+    }
+
     private void Reset()
     {
         phases = new List<Phase>
         {
-            new Phase { name = "Обычная", hpFrom = 70f, oldAttackChance = 0.6f,  headsAtOnce = 2, pauseBetweenWaves = 1.8f, waveTimeout = 26f },
-            new Phase { name = "Средняя", hpFrom = 40f, oldAttackChance = 0.4f,  headsAtOnce = 2, pauseBetweenWaves = 1.4f, waveTimeout = 26f },
-            new Phase { name = "Злая",    hpFrom = 15f, oldAttackChance = 0.25f, headsAtOnce = 2, pauseBetweenWaves = 1.1f, waveTimeout = 26f },
-            new Phase { name = "Ярость",  hpFrom = 0f,  oldAttackChance = 0.15f, headsAtOnce = 3, pauseBetweenWaves = 0.8f, waveTimeout = 26f }
+            new Phase { name = "Обычная", hpFrom = 70f, headsAtOnce = 2, pauseBetweenWaves = 1.8f, waveTimeout = 26f },
+            new Phase { name = "Средняя", hpFrom = 40f, headsAtOnce = 2, pauseBetweenWaves = 1.4f, waveTimeout = 26f },
+            new Phase { name = "Злая", hpFrom = 15f, headsAtOnce = 2, pauseBetweenWaves = 1.1f, waveTimeout = 26f },
+            new Phase { name = "Ярость", hpFrom = 0f, headsAtOnce = 3, pauseBetweenWaves = 0.8f, waveTimeout = 26f }
         };
+    }
+
+    private void Awake()
+    {
+        modelPath = Path.Combine(Application.persistentDataPath, "BossDDA", "neural-model.json");
+        metricsPath = Path.Combine(Application.persistentDataPath, "BossDDA", "wave-metrics.csv");
+
+        bool loaded;
+        neuralModel = BossNeuralDDA.LoadOrCreate(modelPath, randomSeed, out loaded);
+        if (logAdaptiveDecisions)
+        {
+            Debug.Log(loaded
+                ? "Boss Neural DDA: загружена сохранённая модель. Обновлений обучения: " + neuralModel.UpdateCount
+                : "Boss Neural DDA: создана новая модель. Начинаем обучение.");
+        }
     }
 
     private void Start()
@@ -130,27 +155,45 @@ public class BossBehaviourManager : MonoBehaviour
             additionalEffectsAnimator.SetBool("Bul Attack", true);
     }
 
-    [ContextMenu("Тест — Запустить бой")]
+    [ContextMenu("Нейросеть — запустить бой")]
     public void StartBattle()
     {
         if (loop != null) return;
         if (boss == null) boss = Boss.Instance;
-        if (boss == null) { Debug.LogWarning("BossBehaviourManager: не назначен Boss"); return; }
+        if (boss == null)
+        {
+            Debug.LogWarning("BossBehaviourManager: не назначен Boss");
+            return;
+        }
+
         boss.CachePlayer();
         loop = StartCoroutine(BattleLoop());
     }
 
-    [ContextMenu("Тест — Остановить всё")]
+    [ContextMenu("Нейросеть — остановить бой")]
     public void StopBattle()
     {
         StopAllCoroutines();
         loop = null;
         isCollectingPlayerData = false;
+
         if (boss == null) boss = Boss.Instance;
-        if (boss == null) return;
-        if (boss.mops != null) boss.mops.Stop();
-        if (boss.chih != null) boss.chih.Stop();
-        if (boss.bul != null) boss.bul.Stop();
+        if (boss != null)
+        {
+            if (boss.mops != null) boss.mops.Stop();
+            if (boss.chih != null) boss.chih.Stop();
+            if (boss.bul != null) boss.bul.Stop();
+        }
+
+        SaveNeuralModel();
+    }
+
+    [ContextMenu("Нейросеть — сбросить обучение")]
+    public void ResetNeuralModel()
+    {
+        neuralModel = new BossNeuralDDA(randomSeed);
+        SaveNeuralModel();
+        Debug.Log("Boss Neural DDA: модель сброшена. Следующий бой начнёт обучение с нуля.");
     }
 
     private IEnumerator BattleLoop()
@@ -159,67 +202,112 @@ public class BossBehaviourManager : MonoBehaviour
         {
             Phase phase = CurrentPhase();
             PlayerCombatProfile profile = CurrentPlayerProfile();
-            int desiredHeads = GetDesiredHeadCount(phase, profile);
-            List<BossAttack> heads = PickHeads(desiredHeads, profile);
+            BossNeuralDDA.Decision decision = null;
+            List<BossAttack> heads = new List<BossAttack>();
+            List<int> selectedAttacks = new List<int>();
+            float effectiveTimeout;
+            float effectivePauseMultiplier = 1f;
+
+            if (neuralDDAEnabled && neuralModel != null)
+            {
+                float[] inputs = BuildNeuralInput(profile, phase);
+                decision = neuralModel.Decide(inputs, neuralTemperature);
+                PickNeuralActions(phase, decision, heads, selectedAttacks);
+                effectiveTimeout = GetNeuralWaveTimeout(phase, decision);
+                effectivePauseMultiplier = GetNeuralPauseMultiplier(decision);
+            }
+            else
+            {
+                // Режим без нейросети нужен для проверки сцены и фиксированной сложности.
+                PickFixedActions(phase, heads, selectedAttacks);
+                effectiveTimeout = Mathf.Max(1f, phase.waveTimeout);
+            }
 
             if (heads.Count == 0)
             {
-                // Если все головы отключены, ничего не запускаем.
                 yield return new WaitForSeconds(0.5f);
                 continue;
             }
 
             BeginPlayerSample();
 
-            int[] selectedAttacks = new int[heads.Count];
             for (int i = 0; i < heads.Count; i++)
             {
-                selectedAttacks[i] = PickAttack(heads[i], phase, profile);
                 heads[i].Cast(selectedAttacks[i]);
+                lastAttack[HeadIndex(heads[i])] = selectedAttacks[i];
             }
 
             if (logAdaptiveDecisions)
-                Debug.Log(BuildDecisionLog(heads, selectedAttacks, profile, phase));
+                Debug.Log(BuildDecisionLog(heads, selectedAttacks, profile, phase, decision));
 
             onWaveStart?.Invoke();
             yield return new WaitForSeconds(1f);
 
-            float t = 0f;
-            float effectiveTimeout = GetEffectiveWaveTimeout(phase, profile);
-            while (t < effectiveTimeout && AnyRunning(heads))
+            float elapsed = 0f;
+            while (elapsed < effectiveTimeout && AnyRunning(heads))
             {
-                t += Time.deltaTime;
+                elapsed += Time.deltaTime;
                 yield return null;
             }
 
             for (int i = 0; i < heads.Count; i++)
-                if (heads[i].isRunning) heads[i].Stop();
+                if (heads[i] != null && heads[i].isRunning)
+                    heads[i].Stop();
 
             EndPlayerSample();
+
+            if (decision != null)
+            {
+                lastReward = CalculateWaveReward(lastProfile);
+                if (onlineTrainingEnabled)
+                    neuralModel.Train(decision, lastReward, learningRate, rewardBaselineSmoothing);
+
+                SaveNeuralModel();
+                if (writeExperimentCsv)
+                    AppendExperimentMetrics(heads, selectedAttacks, lastProfile, decision, lastReward);
+
+                if (logAdaptiveDecisions)
+                {
+                    Debug.Log(
+                        "Boss Neural DDA: reward=" + lastReward.ToString("0.000", CultureInfo.InvariantCulture) +
+                        "; обновлений сети=" + neuralModel.UpdateCount +
+                        "; baseline=" + neuralModel.RewardBaseline.ToString("0.000", CultureInfo.InvariantCulture));
+                }
+            }
+
+            completedWaves++;
             onWaveEnd?.Invoke();
 
-            float pause = GetEffectivePause(phase, lastProfile);
+            float pause = Mathf.Max(0.2f, phase.pauseBetweenWaves * effectivePauseMultiplier);
             yield return new WaitForSeconds(pause);
         }
 
         isCollectingPlayerData = false;
         loop = null;
+        SaveNeuralModel();
     }
 
     private Phase CurrentPhase()
     {
-        float hp = boss.CurrentHealth;
+        float hp = boss != null ? boss.CurrentHealth : 0f;
         Phase best = null;
 
         for (int i = 0; i < phases.Count; i++)
         {
-            Phase p = phases[i];
-            if (p == null) continue;
-            if (hp >= p.hpFrom && (best == null || p.hpFrom > best.hpFrom))
-                best = p;
+            Phase phase = phases[i];
+            if (phase == null) continue;
+            if (hp >= phase.hpFrom && (best == null || phase.hpFrom > best.hpFrom))
+                best = phase;
         }
 
         return best ?? fallback;
+    }
+
+    private int CurrentPhaseIndex(Phase phase)
+    {
+        if (phases == null || phases.Count <= 1) return 0;
+        int found = phases.IndexOf(phase);
+        return found < 0 ? 0 : found;
     }
 
     private PlayerCombatProfile CurrentPlayerProfile()
@@ -234,229 +322,192 @@ public class BossBehaviourManager : MonoBehaviour
         return lastProfile;
     }
 
-    private int GetDesiredHeadCount(Phase phase, PlayerCombatProfile profile)
+    private float[] BuildNeuralInput(PlayerCombatProfile profile, Phase phase)
     {
-        int count = phase.headsAtOnce;
-        if (!adaptiveTacticsEnabled) return Mathf.Clamp(count, 1, 3);
+        float bossHealthRatio = GetBossHealthRatio();
+        float maxBossDamage = boss != null ? Mathf.Max(1f, boss.MaxHealth * targetBossDamagePerWave) : 1f;
+        float phaseProgress = phases != null && phases.Count > 1
+            ? CurrentPhaseIndex(phase) / (float)(phases.Count - 1)
+            : 0f;
 
-        float playerHealth = profile.healthRatio;
-        float bossHealth = GetBossHealthRatio();
-
-        // При критически низком HP игрока босс не накладывает все головы друг на друга.
-        if (playerHealth <= lowPlayerHealthThreshold)
-            count = Mathf.Max(1, count - 1);
-        else if (profile.skill >= highSkillThreshold && playerHealth >= 0.55f)
-            count = Mathf.CeilToInt(count * highSkillHeadCountMultiplier);
-
-        // На последнем отрезке HP босса он может усилить связки,
-        // но только если игрок не находится на грани поражения.
-        if (bossHealth <= lowBossHealthThreshold &&
-            profile.skill >= 0.55f &&
-            playerHealth > lowPlayerHealthThreshold + 0.12f)
-            count = Mathf.Min(3, count + 1);
-
-        return Mathf.Clamp(count, 1, GetEnabledHeadCount());
-    }
-
-    private int GetEnabledHeadCount()
-    {
-        int count = 0;
-        if (boss.mops != null && boss.mopsAttacksEnabled) count++;
-        if (boss.chih != null && boss.chihAttacksEnabled) count++;
-        if (boss.bul != null && boss.bulAttacksEnabled) count++;
-        return Mathf.Max(1, count);
-    }
-
-    private List<BossAttack> PickHeads(int count, PlayerCombatProfile profile)
-    {
-        List<BossAttack> all = new List<BossAttack>();
-        if (boss.mops != null && boss.mopsAttacksEnabled) all.Add(boss.mops);
-        if (boss.chih != null && boss.chihAttacksEnabled) all.Add(boss.chih);
-        if (boss.bul != null && boss.bulAttacksEnabled) all.Add(boss.bul);
-
-        List<BossAttack> picked = new List<BossAttack>();
-        if (all.Count == 0) return picked;
-
-        count = Mathf.Clamp(count, 1, all.Count);
-        TacticalPattern pattern = DeterminePattern(profile);
-
-        for (int attempt = 0; attempt < 10; attempt++)
+        // Порядок признаков закреплён: менять его нужно одновременно с InputCount в BossNeuralDDA.
+        return new[]
         {
-            picked.Clear();
-            List<BossAttack> pool = new List<BossAttack>(all);
-
-            for (int i = 0; i < count; i++)
-            {
-                float[] weights = new float[pool.Count];
-                for (int j = 0; j < pool.Count; j++)
-                    weights[j] = GetHeadWeight(pool[j], profile, pattern);
-
-                int selected = ChooseWeighted(weights);
-                picked.Add(pool[selected]);
-                pool.RemoveAt(selected);
-            }
-
-            int mask = 0;
-            for (int i = 0; i < picked.Count; i++)
-                mask |= 1 << HeadIndex(picked[i]);
-
-            if (mask != previousMask || all.Count <= count)
-            {
-                previousMask = mask;
-                break;
-            }
-        }
-
-        return picked;
-    }
-
-    private float GetHeadWeight(BossAttack head, PlayerCombatProfile profile, TacticalPattern pattern)
-    {
-        float weight = 1f;
-        int index = HeadIndex(head);
-
-        switch (pattern)
-        {
-            case TacticalPattern.PunishStationary:
-                if (index == 1 || index == 2) weight = 1.45f;
-                else weight = 0.85f;
-                break;
-
-            case TacticalPattern.CounterKiting:
-                if (index == 0 || index == 1) weight = 1.35f;
-                break;
-
-            case TacticalPattern.AntiParry:
-                weight = index == 2 ? 0.35f : 1.45f;
-                break;
-
-            case TacticalPattern.CounterAggression:
-                if (index == 0 || index == 2) weight = 1.25f;
-                break;
-        }
-
-        if (profile.healthRatio <= lowPlayerHealthThreshold && index == 2)
-            weight *= 0.9f;
-
-        return Mathf.Max(0.05f, weight);
-    }
-
-    private int PickAttack(BossAttack head, Phase phase, PlayerCombatProfile profile)
-    {
-        int index = HeadIndex(head);
-        float oldChance = Mathf.Clamp01(phase.oldAttackChance);
-        float alternateWeight = Mathf.Max(0.05f, (1f - oldChance) * 1.5f);
-        float[] weights =
-        {
-            Mathf.Max(0.05f, oldChance * 3f),
-            alternateWeight,
-            alternateWeight
+            Mathf.Clamp01(profile.healthRatio),                         // 0: текущее HP игрока
+            bossHealthRatio,                                           // 1: текущее HP босса
+            Mathf.Clamp01(profile.movementRatio),                       // 2: доля времени в движении
+            Mathf.Clamp01(profile.movementSpeed / 2.4f),                 // 3: скорость движения
+            Mathf.Clamp01(profile.shootingIntensity),                   // 4: интенсивность стрельбы
+            Mathf.Clamp01(profile.parryUsage),                          // 5: частота парирования
+            Mathf.Clamp01(profile.parryAccuracy),                       // 6: успешность парирования
+            Mathf.Clamp01(profile.invincibilityRatio),                  // 7: использование неуязвимости
+            Mathf.Clamp01(profile.damageRatio),                         // 8: доля потерянного HP
+            Mathf.Clamp01(profile.skill),                                // 9: оценка навыка из статистики
+            Mathf.Clamp01((lastReward + 1f) * 0.5f),                    // 10: предыдущая награда
+            Mathf.Clamp01(profile.damageToBoss / maxBossDamage),        // 11: прогресс урона боссу
+            phaseProgress,                                              // 12: фаза босса
+            (lastAttack[0] + 1) / 3f,                                   // 13: последняя атака Мопса
+            (lastAttack[1] + 1) / 3f,                                   // 14: последняя атака Чиха
+            (lastAttack[2] + 1) / 3f,                                   // 15: последняя атака Була
+            Mathf.Clamp01(completedWaves / 40f)                         // 16: нормализованный номер волны
         };
+    }
 
-        if (adaptiveTacticsEnabled)
+    private void PickNeuralActions(
+        Phase phase,
+        BossNeuralDDA.Decision decision,
+        List<BossAttack> selectedHeads,
+        List<int> selectedAttacks)
+    {
+        BossAttack[] available = { boss.mops, boss.chih, boss.bul };
+        bool[] enabled = { boss.mopsAttacksEnabled, boss.chihAttacksEnabled, boss.bulAttacksEnabled };
+        List<HeadCandidate> candidates = new List<HeadCandidate>();
+
+        for (int head = 0; head < 3; head++)
         {
-            ApplyComboBias(weights, head, DeterminePattern(profile));
+            if (available[head] == null || !enabled[head])
+            {
+                decision.TrainGroups[head] = false;
+                decision.Actions[head] = 0;
+                continue;
+            }
 
-            // Чем ближе финал, тем охотнее босс использует сложные варианты атак.
-            if (GetBossHealthRatio() <= lowBossHealthThreshold)
-                weights[2] *= 1.25f;
-
-            // Босс не повторяет один и тот же приём одной головой две волны подряд.
-            if (lastAttack[index] >= 0)
-                weights[lastAttack[index]] *= 0.18f;
+            int action = decision.Actions[head];
+            if (action > 0)
+            {
+                float confidence = decision.Probabilities[head][action] -
+                    decision.Probabilities[head][0];
+                candidates.Add(new HeadCandidate { headIndex = head, confidence = confidence });
+            }
         }
 
-        int selected = ChooseWeighted(weights);
-        lastAttack[index] = selected;
-        return selected;
-    }
+        // Лимит голов — жёсткое правило игрового баланса. Сеть не может его нарушить.
+        int maxHeads = Mathf.Clamp(phase.headsAtOnce, 1, 3);
+        candidates.Sort((a, b) => b.confidence.CompareTo(a.confidence));
 
-    private void ApplyComboBias(float[] weights, BossAttack head, TacticalPattern pattern)
-    {
-        int index = HeadIndex(head);
-
-        // Комбинации подобраны так, чтобы атаки разных голов дополняли друг друга.
-        // Мопс: 0 порывы, 1 торнадо, 2 ударная волна.
-        // Чих: 0 полы огня, 1 метеоры, 2 луч.
-        // Бул: 0 одиночный портал, 1 веерный залп, 2 спираль.
-
-        switch (pattern)
+        for (int i = maxHeads; i < candidates.Count; i++)
         {
-            case TacticalPattern.PunishStationary:
-                if (index == 0) { weights[0] *= 1.25f; weights[2] *= 1.15f; }
-                if (index == 1) { weights[1] *= 2.15f; weights[2] *= 1.55f; }
-                if (index == 2) { weights[0] *= 1.85f; weights[1] *= 1.25f; }
-                break;
+            int rejectedHead = candidates[i].headIndex;
+            decision.TrainGroups[rejectedHead] = false;
+            decision.Actions[rejectedHead] = 0;
+        }
 
-            case TacticalPattern.CounterKiting:
-                if (index == 0) { weights[1] *= 1.8f; weights[2] *= 1.75f; }
-                if (index == 1) { weights[0] *= 1.9f; weights[2] *= 1.35f; }
-                if (index == 2) { weights[1] *= 1.25f; weights[2] *= 1.9f; }
-                break;
+        int chosenCount = Mathf.Min(maxHeads, candidates.Count);
+        for (int i = 0; i < chosenCount; i++)
+        {
+            int head = candidates[i].headIndex;
+            selectedHeads.Add(available[head]);
+            selectedAttacks.Add(decision.Actions[head] - 1);
+        }
 
-            case TacticalPattern.AntiParry:
-                if (index == 0) { weights[1] *= 1.7f; weights[2] *= 1.75f; }
-                if (index == 1) { weights[0] *= 2.2f; weights[1] *= 0.75f; }
-                if (index == 2) { weights[0] *= 0.75f; weights[1] *= 0.7f; weights[2] *= 0.8f; }
-                break;
+        // Не допускаем пустую волну: если сеть пока выбрала все головы выключенными,
+        // запускаем наиболее вероятную доступную атаку. Это защитное действие не обучается.
+        if (selectedHeads.Count == 0)
+        {
+            int bestHead = -1;
+            float bestAttackProbability = -1f;
+            int bestAction = 1;
 
-            case TacticalPattern.CounterAggression:
-                if (index == 0) { weights[0] *= 1.65f; weights[1] *= 1.2f; }
-                if (index == 1) { weights[2] *= 1.8f; weights[1] *= 1.35f; }
-                if (index == 2) { weights[1] *= 1.8f; weights[2] *= 1.3f; }
-                break;
+            for (int head = 0; head < 3; head++)
+            {
+                if (available[head] == null || !enabled[head]) continue;
+
+                for (int action = 1; action <= 3; action++)
+                {
+                    float probability = decision.Probabilities[head][action];
+                    if (probability <= bestAttackProbability) continue;
+
+                    bestAttackProbability = probability;
+                    bestHead = head;
+                    bestAction = action;
+                }
+            }
+
+            if (bestHead >= 0)
+            {
+                decision.TrainGroups[bestHead] = false;
+                decision.Actions[bestHead] = bestAction;
+                selectedHeads.Add(available[bestHead]);
+                selectedAttacks.Add(bestAction - 1);
+            }
         }
     }
 
-    private TacticalPattern DeterminePattern(PlayerCombatProfile profile)
+    private void PickFixedActions(
+        Phase phase,
+        List<BossAttack> selectedHeads,
+        List<int> selectedAttacks)
     {
-        if (profile.parryUsage >= 0.16f && profile.parryAccuracy >= 0.30f)
-            return TacticalPattern.AntiParry;
+        BossAttack[] available = { boss.mops, boss.chih, boss.bul };
+        bool[] enabled = { boss.mopsAttacksEnabled, boss.chihAttacksEnabled, boss.bulAttacksEnabled };
+        int maxHeads = Mathf.Clamp(phase.headsAtOnce, 1, 3);
 
-        if (profile.movementRatio >= 0.48f && profile.movementSpeed >= 0.75f)
-            return TacticalPattern.CounterKiting;
+        for (int head = 0; head < 3 && selectedHeads.Count < maxHeads; head++)
+        {
+            if (available[head] == null || !enabled[head]) continue;
 
-        if (profile.movementRatio <= 0.25f && profile.shootingIntensity >= 0.20f)
-            return TacticalPattern.PunishStationary;
-
-        if (profile.shootingIntensity >= 0.48f && profile.skill >= 0.48f)
-            return TacticalPattern.CounterAggression;
-
-        return TacticalPattern.Balanced;
+            selectedHeads.Add(available[head]);
+            selectedAttacks.Add((completedWaves + head) % BossAttack.AttackCount);
+        }
     }
 
-    private float GetEffectivePause(Phase phase, PlayerCombatProfile profile)
+    private float GetNeuralPauseMultiplier(BossNeuralDDA.Decision decision)
     {
-        if (!adaptiveTacticsEnabled)
-            return Mathf.Max(0.2f, phase.pauseBetweenWaves);
+        if (decision == null || decision.Actions == null || decision.Actions.Length < 4)
+            return 1f;
 
-        float pause = phase.pauseBetweenWaves;
-        pause *= Mathf.Lerp(1.12f, highSkillPauseMultiplier, profile.skill);
-
-        if (profile.healthRatio <= lowPlayerHealthThreshold)
-            pause *= lowHealthPauseMultiplier;
-
-        if (GetBossHealthRatio() <= lowBossHealthThreshold && profile.skill >= highSkillThreshold)
-            pause *= 0.88f;
-
-        return Mathf.Max(0.2f, pause);
+        switch (decision.Actions[3])
+        {
+            case 0: return 0.80f;
+            case 2: return 1.25f;
+            default: return 1f;
+        }
     }
 
-    private float GetEffectiveWaveTimeout(Phase phase, PlayerCombatProfile profile)
+    private float GetNeuralWaveTimeout(Phase phase, BossNeuralDDA.Decision decision)
     {
-        if (!adaptiveTacticsEnabled)
-            return Mathf.Max(1f, phase.waveTimeout);
+        float multiplier = 1f;
+        if (decision != null && decision.Actions != null && decision.Actions.Length > 4)
+        {
+            switch (decision.Actions[4])
+            {
+                case 0: multiplier = 0.80f; break;
+                case 2: multiplier = 1.20f; break;
+            }
+        }
 
-        float timeout = phase.waveTimeout * Mathf.Lerp(1.05f, 0.96f, profile.skill);
-        if (profile.healthRatio <= lowPlayerHealthThreshold)
-            timeout *= 1.05f;
-        return Mathf.Max(1f, timeout);
+        return Mathf.Clamp(phase.waveTimeout * multiplier, 5f, 60f);
     }
 
-    private float GetBossHealthRatio()
+    private float CalculateWaveReward(PlayerCombatProfile profile)
     {
-        if (boss == null || boss.MaxHealth <= 0f) return 1f;
-        return Mathf.Clamp01(boss.CurrentHealth / boss.MaxHealth);
+        float maxPlayerHealth = boss != null && boss.PlayerHp != null
+            ? Mathf.Max(1f, boss.PlayerHp.MaxHealth)
+            : 100f;
+
+        float duration = Mathf.Max(1f, sampleDuration);
+        float targetDamage = maxPlayerHealth * targetPlayerDamagePerWave * (duration / 20f);
+        targetDamage = Mathf.Clamp(targetDamage, maxPlayerHealth * 0.04f, maxPlayerHealth * 0.30f);
+
+        // Близкий к целевому урон означает подходящую сложность.
+        // Слишком лёгкая и слишком тяжёлая волны получают меньшую оценку.
+        float pressureError = Mathf.Abs(damageTaken - targetDamage) /
+            Mathf.Max(targetDamage, maxPlayerHealth * 0.05f);
+        float pressureQuality = Mathf.Clamp(1f - pressureError, -1f, 1f);
+
+        float expectedBossDamage = Mathf.Max(
+            1f,
+            boss != null ? boss.MaxHealth * targetBossDamagePerWave * (duration / 20f) : 1f);
+        float bossProgress = Mathf.Clamp01(
+            profile.damageToBoss / expectedBossDamage);
+
+        // Выживание остаётся важным: нейросети невыгодно постоянно убивать игрока.
+        float survival = Mathf.Clamp(profile.healthRatio * 2f - 1f, -1f, 1f);
+
+        return Mathf.Clamp(
+            pressureQuality * 0.55f + bossProgress * 0.25f + survival * 0.20f,
+            -1f,
+            1f);
     }
 
     private void BeginPlayerSample()
@@ -495,16 +546,16 @@ public class BossBehaviourManager : MonoBehaviour
     {
         if (boss == null || boss.Player == null) return;
 
-        float dt = Time.deltaTime;
-        if (dt <= 0f) return;
+        float deltaTime = Time.deltaTime;
+        if (deltaTime <= 0f) return;
 
-        sampleDuration += dt;
+        sampleDuration += deltaTime;
 
         InputManager input = InputManager.instance;
         if (input != null)
         {
             if (input.PlayerMovement.sqrMagnitude > 0.04f)
-                movingDuration += dt;
+                movingDuration += deltaTime;
             if (input.ShootInput)
                 shotsPressed++;
             if (input.ParryInput)
@@ -512,7 +563,7 @@ public class BossBehaviourManager : MonoBehaviour
         }
 
         if (trackedEffects != null && trackedEffects.IsInvincible)
-            invincibilityDuration += dt;
+            invincibilityDuration += deltaTime;
 
         Vector2 currentPosition = boss.PlayerRb != null
             ? boss.PlayerRb.position
@@ -558,8 +609,9 @@ public class BossBehaviourManager : MonoBehaviour
         float damageDealtToBoss = boss != null
             ? Mathf.Max(0f, previousBossHealth - boss.CurrentHealth)
             : 0f;
+
         float expectedBossDamage = boss != null
-            ? Mathf.Max(1f, boss.MaxHealth * 0.12f * (duration / 20f))
+            ? Mathf.Max(1f, boss.MaxHealth * targetBossDamagePerWave * (duration / 20f))
             : 1f;
         float damageOutputSkill = Mathf.Clamp01(damageDealtToBoss / expectedBossDamage);
         float survival = 1f - Mathf.Clamp01(damageTaken / Mathf.Max(1f, maxHealth * 0.40f));
@@ -609,30 +661,99 @@ public class BossBehaviourManager : MonoBehaviour
         if (logAdaptiveDecisions)
         {
             Debug.Log(
-                $"Boss AI: стиль игрока — {style}; HP — {healthRatio:P0}; " +
-                $"эффективность — {skill:P0}; движение — {movementRatio:P0}; " +
-                $"успешность парирования — {parryAccuracy:P0}; " +
-                $"получено урона — {damageTaken:0.0}; нанесено боссу — {damageDealtToBoss:0.0}.");
+                "Boss DDA: стиль игрока — " + style +
+                "; HP — " + healthRatio.ToString("P0", CultureInfo.InvariantCulture) +
+                "; навык — " + skill.ToString("P0", CultureInfo.InvariantCulture) +
+                "; движение — " + movementRatio.ToString("P0", CultureInfo.InvariantCulture) +
+                "; успешность парирования — " + parryAccuracy.ToString("P0", CultureInfo.InvariantCulture) +
+                "; получено урона — " + damageTaken.ToString("0.0", CultureInfo.InvariantCulture) +
+                "; нанесено боссу — " + damageDealtToBoss.ToString("0.0", CultureInfo.InvariantCulture));
         }
+    }
+
+    private void AppendExperimentMetrics(
+        List<BossAttack> heads,
+        List<int> selectedAttacks,
+        PlayerCombatProfile profile,
+        BossNeuralDDA.Decision decision,
+        float reward)
+    {
+        try
+        {
+            string directory = Path.GetDirectoryName(metricsPath);
+            if (!string.IsNullOrEmpty(directory))
+                Directory.CreateDirectory(directory);
+
+            bool writeHeader = !File.Exists(metricsPath) || new FileInfo(metricsPath).Length == 0;
+            using (StreamWriter writer = new StreamWriter(metricsPath, true))
+            {
+                if (writeHeader)
+                {
+                    writer.WriteLine(
+                        "wave,mode,player_hp,movement,shooting,parry_accuracy,player_damage,boss_damage," +
+                        "wave_seconds,reward,nn_updates,mops_action,chih_action,bul_action,pause_choice,timeout_choice");
+                }
+
+                int[] actions = { -1, -1, -1 };
+                for (int i = 0; i < heads.Count; i++)
+                    actions[HeadIndex(heads[i])] = selectedAttacks[i];
+
+                writer.WriteLine(string.Join(",",
+                    completedWaves.ToString(CultureInfo.InvariantCulture),
+                    "neural",
+                    profile.healthRatio.ToString("0.000", CultureInfo.InvariantCulture),
+                    profile.movementRatio.ToString("0.000", CultureInfo.InvariantCulture),
+                    profile.shootingIntensity.ToString("0.000", CultureInfo.InvariantCulture),
+                    profile.parryAccuracy.ToString("0.000", CultureInfo.InvariantCulture),
+                    damageTaken.ToString("0.000", CultureInfo.InvariantCulture),
+                    profile.damageToBoss.ToString("0.000", CultureInfo.InvariantCulture),
+                    sampleDuration.ToString("0.000", CultureInfo.InvariantCulture),
+                    reward.ToString("0.000", CultureInfo.InvariantCulture),
+                    neuralModel != null ? neuralModel.UpdateCount.ToString(CultureInfo.InvariantCulture) : "0",
+                    actions[0].ToString(CultureInfo.InvariantCulture),
+                    actions[1].ToString(CultureInfo.InvariantCulture),
+                    actions[2].ToString(CultureInfo.InvariantCulture),
+                    decision.Actions[3].ToString(CultureInfo.InvariantCulture),
+                    decision.Actions[4].ToString(CultureInfo.InvariantCulture)));
+            }
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("Boss Neural DDA: не удалось записать CSV статистику. " + exception.Message);
+        }
+    }
+
+    private void SaveNeuralModel()
+    {
+        if (neuralModel != null && !string.IsNullOrEmpty(modelPath))
+            neuralModel.Save(modelPath);
+    }
+
+    private float GetBossHealthRatio()
+    {
+        if (boss == null || boss.MaxHealth <= 0f) return 1f;
+        return Mathf.Clamp01(boss.CurrentHealth / boss.MaxHealth);
     }
 
     private string BuildDecisionLog(
         List<BossAttack> heads,
-        int[] selectedAttacks,
+        List<int> selectedAttacks,
         PlayerCombatProfile profile,
-        Phase phase)
+        Phase phase,
+        BossNeuralDDA.Decision decision)
     {
         List<string> comboParts = new List<string>();
         for (int i = 0; i < heads.Count; i++)
         {
             int head = HeadIndex(heads[i]);
             string headName = head == 0 ? "Мопс" : head == 1 ? "Чих" : "Бул";
-            string attackName = GetAttackName(head, selectedAttacks[i]);
-            comboParts.Add(headName + " — " + attackName);
+            comboParts.Add(headName + " — " + GetAttackName(head, selectedAttacks[i]));
         }
 
-        return $"Boss AI: фаза «{phase.name}», стиль «{profile.style}», " +
-            $"навык {profile.skill:P0}; комбинация: {string.Join(" + ", comboParts)}.";
+        string mode = decision != null ? "нейросеть" : "фиксированный режим";
+        return "Boss DDA (" + mode + "): фаза «" + phase.name + "», стиль «" +
+            profile.style + "», навык " + profile.skill.ToString("P0", CultureInfo.InvariantCulture) +
+            "; комбинация: " + string.Join(" + ", comboParts) + ".";
     }
 
     private string GetAttackName(int head, int attack)
@@ -653,25 +774,6 @@ public class BossBehaviourManager : MonoBehaviour
         return portalNames[Mathf.Clamp(attack, 0, portalNames.Length - 1)];
     }
 
-    private int ChooseWeighted(float[] weights)
-    {
-        float total = 0f;
-        for (int i = 0; i < weights.Length; i++)
-            total += Mathf.Max(0f, weights[i]);
-
-        if (total <= 0.0001f)
-            return Random.Range(0, Mathf.Max(1, weights.Length));
-
-        float value = Random.value * total;
-        for (int i = 0; i < weights.Length; i++)
-        {
-            value -= Mathf.Max(0f, weights[i]);
-            if (value <= 0f) return i;
-        }
-
-        return weights.Length - 1;
-    }
-
     private int HeadIndex(BossAttack attack)
     {
         if (attack == boss.mops) return 0;
@@ -682,7 +784,18 @@ public class BossBehaviourManager : MonoBehaviour
     private bool AnyRunning(List<BossAttack> heads)
     {
         for (int i = 0; i < heads.Count; i++)
-            if (heads[i] != null && heads[i].isRunning) return true;
+            if (heads[i] != null && heads[i].isRunning)
+                return true;
         return false;
+    }
+
+    private void OnApplicationQuit()
+    {
+        SaveNeuralModel();
+    }
+
+    private void OnDisable()
+    {
+        SaveNeuralModel();
     }
 }
