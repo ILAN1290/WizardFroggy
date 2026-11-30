@@ -40,6 +40,7 @@ public sealed class BossNeuralDDA
     public sealed class Decision
     {
         public float[] Inputs;
+        public float Temperature = 1f;
         public int[] Actions;
         public bool[] TrainGroups;
         public float[][] Probabilities;
@@ -117,6 +118,7 @@ public sealed class BossNeuralDDA
         return new Decision
         {
             Inputs = safeInput,
+            Temperature = safeTemperature,
             Actions = actions,
             TrainGroups = trainGroups,
             Probabilities = probabilities
@@ -174,7 +176,8 @@ public sealed class BossNeuralDDA
             if (chosenAction < 0 || chosenAction >= size)
                 continue;
 
-            float[] probabilities = Softmax(logits, offset, size, 1f);
+            float[] probabilities = Softmax(
+                logits, offset, size, Mathf.Clamp(decision.Temperature, 0.25f, 3f));
             for (int action = 0; action < size; action++)
             {
                 float target = action == chosenAction ? 1f : 0f;
