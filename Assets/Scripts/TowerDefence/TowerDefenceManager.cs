@@ -219,7 +219,6 @@ public class TowerDefenceManager : MonoBehaviour
     private float lastWaveDuration;
     private float lastWaveReward;
     private int totalGhostsLeaked;
-    private float waveStartGrandpaHealth;
     private float waveStartTime;
     private AudioSource soundSource;
     private AudioSource ambientSource;
@@ -532,7 +531,6 @@ public class TowerDefenceManager : MonoBehaviour
                 yield break;
             }
 
-            waveStartGrandpaHealth = grandpaHealth;
             waveStartTime = Time.time;
             PlaySound(waveStartSound, 0.55f);
             if (logNeuralDda)
@@ -718,26 +716,22 @@ public class TowerDefenceManager : MonoBehaviour
                 neuralDdaPolicy.Train(
                     decision, lastWaveReward, neuralLearningRate, rewardBaselineSmoothing);
             SaveNeuralDda();
-            if (writeNeuralMetricsCsv)
-                AppendTowerDefenceMetrics(
-                    waveNumber, spawnedCount, survived, grandpaRatio, lastWaveReward);
-
-            if (logNeuralDda)
-            {
-                Debug.Log(
-                    "Tower Defence Neural DDA: wave=" + waveNumber +
-                    ", escaped=" + ghostsReachedGrandpaThisWave + "/" + spawnedCount +
-                    ", leak=" + lastWaveLeakRatio.ToString("P0", CultureInfo.InvariantCulture) +
-                    ", reward=" + lastWaveReward.ToString("0.000", CultureInfo.InvariantCulture) +
-                    ", updates=" + neuralDdaPolicy.UpdateCount,
-                    this);
-            }
         }
-        else if (logNeuralDda)
+
+        // Keep the same data format for algorithmic and neural runs.
+        if (writeNeuralMetricsCsv)
+            AppendTowerDefenceMetrics(
+                waveNumber, spawnedCount, survived, grandpaRatio, lastWaveReward);
+
+        if (logNeuralDda)
         {
             Debug.Log(
-                "Tower Defence: algorithmic DDA wave=" + waveNumber +
-                ", leak=" + lastWaveLeakRatio.ToString("P0", CultureInfo.InvariantCulture),
+                "Tower Defence " + (decision != null ? "Neural" : "Algorithmic") +
+                " DDA: wave=" + waveNumber +
+                ", escaped=" + ghostsReachedGrandpaThisWave + "/" + spawnedCount +
+                ", leak=" + lastWaveLeakRatio.ToString("P0", CultureInfo.InvariantCulture) +
+                ", reward=" + lastWaveReward.ToString("0.000", CultureInfo.InvariantCulture) +
+                ", updates=" + (neuralDdaPolicy != null ? neuralDdaPolicy.UpdateCount : 0),
                 this);
         }
     }
