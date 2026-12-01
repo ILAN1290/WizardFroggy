@@ -253,7 +253,7 @@ public sealed class AdaptiveDdaPolicy
         int offset = 0;
         for (int group = 0; group < groupSizes.Length; group++)
         {
-            int neutral = groupSizes[group] / 2;
+            int neutral = groupSizes[group] % 2 == 0 ? 0 : groupSizes[group] / 2;
             data.outputBias[offset + neutral] = 0.22f;
             offset += groupSizes[group];
         }
