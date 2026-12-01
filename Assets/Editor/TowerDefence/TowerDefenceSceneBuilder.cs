@@ -24,7 +24,12 @@ public static class TowerDefenceSceneBuilder
     private const string BuildButtonPath = "Assets/Sprites/UI Game/Merchenant/кнопочка.png";
     private const string TdaFontPath = "Assets/Fonts/TDAText SDF.asset";
     private const string TdsBookPagePath = "Assets/Sprites/UI Game/Studying/Leaflet.png";
-    private const string TimerBackgroundPath = "Assets/Sprites/UI Game/Death Menu/pixil-frame-0 - 2025-08-06T220919.278.png";
+    private const string TowerLargeSpritePath = "Assets/Sprites/TowerDefence/башенки большая.png";
+    private const string TowerMediumSpritePath = "Assets/Sprites/TowerDefence/башенки средние.png";
+    private const string TowerMiniSpritePath = "Assets/Sprites/TowerDefence/башенки мини.png";
+    private const string WaveCountBackgroundPath = "Assets/Sprites/UI Game/статус бар 270.png";
+    private const string TimerBackgroundPath = "Assets/Sprites/UI Game/статус бар 33062.png";
+    private const string StatusBackgroundPath = "Assets/Sprites/UI Game/статус бар 4404.png";
     private const string GrandpaHpBackgroundPath = "Assets/Sprites/UI Game/Bars/pixil-frame-0 - 2025-08-04T212751.079.png";
     private const string KeySpritePath = "Assets/Sprites/Item/ключ 1.png";
     private const string KeyItemPath = "Assets/Prefabs/Item/TowerDefenceKey.asset";
@@ -324,6 +329,13 @@ public static class TowerDefenceSceneBuilder
         Sprite grandpa = LoadSprite(GrandpaSpritePath, "дед_0");
         Sprite ghost = LoadSprite(GhostSpritePath, "призрак_0");
         Sprite mushroom = LoadSprite(MushroomSpritePath, null);
+        Sprite machineGunTower = LoadSprite(TowerMiniSpritePath, "башенки мини_1");
+        Sprite standardTower = LoadSprite(TowerMediumSpritePath, "башенки средние_1");
+        Sprite cannonTower = LoadSprite(TowerLargeSpritePath, "башенки большая_2");
+        Sprite waveCountBackground =
+            AssetDatabase.LoadAssetAtPath<Sprite>(WaveCountBackgroundPath);
+        Sprite statusBackground =
+            AssetDatabase.LoadAssetAtPath<Sprite>(StatusBackgroundPath);
         Sprite frogIcon = AssetDatabase.LoadAssetAtPath<Sprite>(FrogIconPath);
         Sprite roadTile = LoadSprite(RoadTileSetPath, RoadTileSpriteName);
         Material roadTileGradientMaterial =
@@ -401,10 +413,10 @@ public static class TowerDefenceSceneBuilder
                 FindComponentInScene<DialogueManager>(controllerObject.scene));
             SerializedProperty doorSize = serialized.FindProperty("centralDoorColliderSize");
             if (doorSize != null)
-                doorSize.vector2Value = new Vector2(3f, 2f);
+                doorSize.vector2Value = new Vector2(0f, 3f);
             SerializedProperty doorPosition = serialized.FindProperty("centralDoorPosition");
             if (doorPosition != null)
-                doorPosition.vector3Value = new Vector3(0f, 3.15f, 0.15f);
+                doorPosition.vector3Value = new Vector3(0f, 3f, 0f);
             SerializedProperty tileSize = serialized.FindProperty("doorTileSize");
             if (tileSize != null)
                 tileSize.floatValue = 1f;
@@ -429,11 +441,14 @@ public static class TowerDefenceSceneBuilder
             SetObject(serialized, "bossGhostSprite", ghost);
             SetObject(serialized, "grandpaSprite", grandpa);
             SetObject(serialized, "mushroomSprite", mushroom);
+            SetObject(serialized, "machineGunTowerSprite", machineGunTower);
+            SetObject(serialized, "standardTowerSprite", standardTower);
+            SetObject(serialized, "cannonTowerSprite", cannonTower);
             SetObject(serialized, "instructionBookSprite", tdsBookPage);
             SetObject(serialized, "instructionButtonSprite", buildButton);
             SetObject(serialized, "timerBackgroundSprite", timerBackground);
-            SetObject(serialized, "statusBackgroundSprite", timerBackground);
-            SetObject(serialized, "waveCountBackgroundSprite", timerBackground);
+            SetObject(serialized, "statusBackgroundSprite", statusBackground);
+            SetObject(serialized, "waveCountBackgroundSprite", waveCountBackground);
             SetObject(serialized, "grandpaHpBackgroundSprite", grandpaHpBackground);
             SetObject(serialized, "upgradePlusButtonSprite", plus);
             SetObject(serialized, "sellMinusButtonSprite", minus);
@@ -530,6 +545,10 @@ public static class TowerDefenceSceneBuilder
             }
         }
 
+        if (machineGunTower == null || standardTower == null || cannonTower == null)
+            Debug.LogError("Tower Defence: не найдены спрайты одной или нескольких башен.");
+        if (waveCountBackground == null || timerBackground == null || statusBackground == null)
+            Debug.LogWarning("Tower Defence: не найдены отдельные текстуры панелей HUD.");
         if (grandpa == null)
             Debug.LogError("Tower Defence: не найден спрайт дедушки.");
         if (ghost == null)

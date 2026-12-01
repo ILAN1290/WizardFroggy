@@ -18349,8 +18349,8 @@ MonoBehaviour:
   grandpaPosition: {x: -7.5, y: -3.5, z: 0}
   frogStartX: 10.5
   frogWalkSpeed: 3.8
-  centralDoorPosition: {x: 0, y: 3.15, z: 0.15}
-  centralDoorColliderSize: {x: 3, y: 2}
+  centralDoorPosition: {x: 0, y: 3, z: 0}
+  centralDoorColliderSize: {x: 0, y: 3}
   doorPassageWidth: 1.25
   doorTileSize: 1
   doorVerticalOffset: 0
