@@ -2774,7 +2774,7 @@ Tilemap:
       - {fileID: -1813057320, guid: 23eca46208a3f284ca419cd06566924f, type: 3}
       - {fileID: -1995450908, guid: 23eca46208a3f284ca419cd06566924f, type: 3}
       - {fileID: -542268665, guid: 23eca46208a3f284ca419cd06566924f, type: 3}
-      m_AnimationSpeed: 5
+      m_AnimationSpeed: 5.0000005
       m_AnimationTimeOffset: 0
       m_Flags: 0
   - first: {x: -2, y: -7, z: 0}
@@ -2830,7 +2830,7 @@ Tilemap:
       - {fileID: -1813057320, guid: 23eca46208a3f284ca419cd06566924f, type: 3}
       - {fileID: -1995450908, guid: 23eca46208a3f284ca419cd06566924f, type: 3}
       - {fileID: -542268665, guid: 23eca46208a3f284ca419cd06566924f, type: 3}
-      m_AnimationSpeed: 5
+      m_AnimationSpeed: 5.0000005
       m_AnimationTimeOffset: 0
       m_Flags: 0
   - first: {x: 2, y: -7, z: 0}
@@ -2900,7 +2900,7 @@ Tilemap:
       - {fileID: -1813057320, guid: 23eca46208a3f284ca419cd06566924f, type: 3}
       - {fileID: -1995450908, guid: 23eca46208a3f284ca419cd06566924f, type: 3}
       - {fileID: -542268665, guid: 23eca46208a3f284ca419cd06566924f, type: 3}
-      m_AnimationSpeed: 5.0000005
+      m_AnimationSpeed: 5
       m_AnimationTimeOffset: 0
       m_Flags: 0
   - first: {x: 7, y: -7, z: 0}
@@ -18475,9 +18475,9 @@ MonoBehaviour:
   ambientSound: {fileID: 8300000, guid: 4a840930f352cb944bfba23375110a0a, type: 3}
   ambientVolume: 0.18
   dialogueVoiceClip: {fileID: 8300000, guid: 040d04d59196980488d4cc1eb07ea127, type: 3}
-  machineGunTowerSprite: {fileID: 0}
-  standardTowerSprite: {fileID: 0}
-  cannonTowerSprite: {fileID: 0}
+  machineGunTowerSprite: {fileID: 7148742159396373752, guid: e4156bdd03e521d4d94977ef3b29f6d0, type: 3}
+  standardTowerSprite: {fileID: 3683553695707441687, guid: 0cd1669e71c2e6344ba23162e8297e36, type: 3}
+  cannonTowerSprite: {fileID: 3206203028469421948, guid: 64fe731526a505143b9a99fd3c4b2a05, type: 3}
   projectileSprite: {fileID: 0}
   grandpaSprite: {fileID: -7651555368164296353, guid: 2011b8e0cf50d3e41b2fb782ff5024f3, type: 3}
   mushroomSprite: {fileID: -8804783980236045272, guid: b0f578d14ecafc14386ac662666ccd19, type: 3}
@@ -18486,9 +18486,9 @@ MonoBehaviour:
   upgradePlusButtonSprite: {fileID: -1505932246928245792, guid: df285eabc66e97c4c8246b3f31bedfcd, type: 3}
   sellMinusButtonSprite: {fileID: 4505060559889354466, guid: 29a06ad9e584ef44596084ef32102902, type: 3}
   buildButtonSprite: {fileID: -8510727349376626655, guid: 1824e559e4ec0e54d8934695c69ad123, type: 3}
-  timerBackgroundSprite: {fileID: 21300000, guid: 7c98c87a2052dd743a90cbc199059455, type: 3}
-  statusBackgroundSprite: {fileID: 21300000, guid: 7c98c87a2052dd743a90cbc199059455, type: 3}
-  waveCountBackgroundSprite: {fileID: 21300000, guid: 7c98c87a2052dd743a90cbc199059455, type: 3}
+  timerBackgroundSprite: {fileID: -9073770002376485869, guid: a6ac3b7b8d067aa40a9f159a6741f4e0, type: 3}
+  statusBackgroundSprite: {fileID: -9200579952649322000, guid: 0ed539a013dc72f499ef7d80303268d3, type: 3}
+  waveCountBackgroundSprite: {fileID: -3164363307540558606, guid: 9d28aee22f62bce4682221f3230a775f, type: 3}
   grandpaHpBackgroundSprite: {fileID: 21300000, guid: bd3c2af87e1c3fa4ba6614a099b8c9f9, type: 3}
   sellTowerIconSprite: {fileID: 0}
   upgradeTowerIconSprite: {fileID: 0}
