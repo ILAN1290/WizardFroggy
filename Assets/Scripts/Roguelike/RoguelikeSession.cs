@@ -142,6 +142,7 @@ public class RoguelikeSession : MonoBehaviour
     private float lastRoomReward;
     private float lastRoomDuration;
     private float lastRoomDamageRatio;
+    private int nextChestBonusItems;
 
     private static readonly float[] FrameSourceX = new float[4];
     private static readonly float[] FrameSourceY = new float[4];
@@ -178,12 +179,34 @@ public class RoguelikeSession : MonoBehaviour
 
         // Algorithmic mode is retained as a control condition for the study.
         if (!neuralDDAEnabled || neuralDdaPolicy == null ||
-            currentRoom == null || currentRoom.IsCleared ||
+            currentRoom == null || currentRoom.IsCleared || currentRoom.IsStartRoom ||
             (currentRoom.Type != RoguelikeRoomType.Combat &&
              currentRoom.Type != RoguelikeRoomType.Stairs))
         {
-            currentRoomDifficultyProfile = RoguelikeDifficultyDirector.Evaluate(
+            RoguelikeDifficultyProfile fallbackProfile = RoguelikeDifficultyDirector.Evaluate(
                 currentHealth, maximumHealth, currentMana, maximumMana, runData);
+
+            // The previous combat decision also controls the next chest's bonus item.
+            if (neuralDDAEnabled && currentRoom != null &&
+                currentRoom.Type == RoguelikeRoomType.Chest)
+            {
+                currentRoomDifficultyProfile = new RoguelikeDifficultyProfile(
+                    fallbackProfile.EnemyCountMultiplier,
+                    fallbackProfile.EnemyHealthMultiplier,
+                    fallbackProfile.EnemyDamageMultiplier,
+                    fallbackProfile.TrapCountMultiplier,
+                    fallbackProfile.ItemDropChance,
+                    fallbackProfile.MushroomDropMultiplier,
+                    fallbackProfile.HealthRatio,
+                    fallbackProfile.ManaRatio,
+                    fallbackProfile.Challenge,
+                    nextChestBonusItems);
+            }
+            else
+            {
+                currentRoomDifficultyProfile = fallbackProfile;
+            }
+
             hasCurrentRoomDifficultyProfile = true;
             return currentRoomDifficultyProfile;
         }
@@ -231,6 +254,7 @@ public class RoguelikeSession : MonoBehaviour
         float itemDropChance = SelectMultiplier(decision.Actions[4], 0.30f, 0.45f, 0.60f);
         float mushroomDrop = SelectMultiplier(decision.Actions[5], 0.95f, 1.15f, 1.35f);
         int bonusChestItems = decision.Actions[6] == 1 ? 1 : 0;
+        nextChestBonusItems = bonusChestItems;
 
         currentRoomDifficultyProfile = new RoguelikeDifficultyProfile(
             enemyCount,
@@ -484,7 +508,10 @@ public class RoguelikeSession : MonoBehaviour
         }
 
         if (currentRoom.Type == RoguelikeRoomType.Combat && spawnedEnemies == 0)
+        {
             currentRoom.IsCleared = true;
+            CompleteActiveRoom(true);
+        }
         if (currentRoom.Type == RoguelikeRoomType.Merchant)
             currentRoom.IsCleared = true;
 
