@@ -815,6 +815,22 @@ public class RoguelikeSession : MonoBehaviour
         }
     }
 
+    [ContextMenu("Нейросеть — сбросить обучение")]
+    public void ResetNeuralDda()
+    {
+        neuralDdaPolicy = new AdaptiveDdaPolicy(
+            15, new[] { 3, 3, 3, 3, 3, 3, 2 }, neuralRandomSeed);
+        activeRoomDecision = null;
+        lastRoomReward = 0f;
+        lastRoomDuration = 0f;
+        lastRoomDamageRatio = 0f;
+        lastRoomEnemyCount = 0;
+        completedCombatRooms = 0;
+        nextChestBonusItems = 0;
+        SaveNeuralDda();
+        Debug.Log("Roguelike Neural DDA: модель сброшена. Обучение начнётся заново.");
+    }
+
     private void SaveNeuralDda()
     {
         if (neuralDdaPolicy != null && !string.IsNullOrEmpty(neuralModelPath))
