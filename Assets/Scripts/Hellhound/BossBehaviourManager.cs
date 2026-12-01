@@ -122,6 +122,8 @@ public class BossBehaviourManager : MonoBehaviour
         bool loaded;
         neuralModel = BossNeuralDDA.LoadOrCreate(modelPath, randomSeed, out loaded);
         if (logAdaptiveDecisions)
+            Debug.Log("Boss Neural DDA: каталог данных — " + Path.Combine(Application.persistentDataPath, "BossDDA"));
+        if (logAdaptiveDecisions)
         {
             Debug.Log(loaded
                 ? "Boss Neural DDA: загружена сохранённая модель. Обновлений обучения: " + neuralModel.UpdateCount
