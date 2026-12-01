@@ -137,6 +137,7 @@ public class RoguelikeSession : MonoBehaviour
     private float activeRoomStartedAt;
     private float activeRoomStartHealth;
     private float activeRoomDamageTaken;
+    private float previousRoomSampleHealth;
     private int activeRoomSpawnedEnemies;
     private int lastRoomEnemyCount;
     private bool activeRoomTracked;
@@ -381,6 +382,18 @@ public class RoguelikeSession : MonoBehaviour
         StartFloorInternal(Mathf.Clamp(startingFloor, 1, 3), true);
     }
 
+    private void Update()
+    {
+        if (!activeRoomTracked || playerHealth == null)
+            return;
+
+        float currentHealth = playerHealth.CurrentHealth;
+        if (currentHealth < previousRoomSampleHealth)
+            activeRoomDamageTaken += previousRoomSampleHealth - currentHealth;
+
+        previousRoomSampleHealth = currentHealth;
+    }
+
     private void CreateRoomFolders()
     {
         environmentRoot = CreateRoomFolder("Environment");
@@ -506,6 +519,7 @@ public class RoguelikeSession : MonoBehaviour
             activeRoomStartHealth = playerHealth != null
                 ? playerHealth.CurrentHealth : maximumHealthForRoom();
             activeRoomDamageTaken = 0f;
+            previousRoomSampleHealth = activeRoomStartHealth;
             activeRoomSpawnedEnemies = spawnedEnemies;
             if (logNeuralDda)
                 Debug.Log("Roguelike DDA: начата регистрация комнаты, врагов: " + spawnedEnemies);
