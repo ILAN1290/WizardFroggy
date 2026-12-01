@@ -1,5 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -83,6 +85,17 @@ public class RoguelikeSession : MonoBehaviour
     [SerializeField] private RoguelikeMerchantTextures merchantTextures =
         new RoguelikeMerchantTextures();
 
+    [Header("Нейросетевая DDA рогалика")]
+    [SerializeField] private bool neuralDDAEnabled = true;
+    [SerializeField] private bool onlineTrainingEnabled = true;
+    [SerializeField, Range(0.25f, 3f)] private float neuralTemperature = 1.15f;
+    [SerializeField, Range(0.0001f, 0.05f)] private float neuralLearningRate = 0.0025f;
+    [SerializeField, Range(0.01f, 0.5f)] private float rewardBaselineSmoothing = 0.08f;
+    [SerializeField] private int neuralRandomSeed = 130;
+    [SerializeField, Range(0.02f, 0.4f)] private float targetPlayerDamagePerRoom = 0.12f;
+    [SerializeField] private bool logNeuralDda = true;
+    [SerializeField] private bool writeNeuralMetricsCsv = true;
+
     public RoguelikeMerchantTextures MerchantTextures => merchantTextures;
 
     private PlayerController playerController;
@@ -115,6 +128,21 @@ public class RoguelikeSession : MonoBehaviour
     private AudioSource ambientAudioSource;
     private AudioSource soundEffectsAudioSource;
 
+    private AdaptiveDdaPolicy neuralDdaPolicy;
+    private string neuralModelPath;
+    private string neuralMetricsPath;
+    private RoguelikeDifficultyProfile currentRoomDifficultyProfile;
+    private bool hasCurrentRoomDifficultyProfile;
+    private AdaptiveDdaPolicy.Decision activeRoomDecision;
+    private float activeRoomStartedAt;
+    private float activeRoomStartHealth;
+    private float activeRoomDamageTaken;
+    private int activeRoomSpawnedEnemies;
+    private int completedCombatRooms;
+    private float lastRoomReward;
+    private float lastRoomDuration;
+    private float lastRoomDamageRatio;
+
     private static readonly float[] FrameSourceX = new float[4];
     private static readonly float[] FrameSourceY = new float[4];
     private static readonly float[] FrameDestinationX = new float[4];
@@ -135,6 +163,9 @@ public class RoguelikeSession : MonoBehaviour
 
     public RoguelikeDifficultyProfile GetCurrentDifficultyProfile()
     {
+        if (hasCurrentRoomDifficultyProfile)
+            return currentRoomDifficultyProfile;
+
         PlayerRunData runData = PlayerRunData.EnsureInstance();
         float maximumHealth = Mathf.Max(1f, runData.MaximumHealth);
         float currentHealth = playerHealth != null
@@ -145,8 +176,99 @@ public class RoguelikeSession : MonoBehaviour
             ? playerMana.CurrentMana
             : runData.LoadMana(maximumMana);
 
-        return RoguelikeDifficultyDirector.Evaluate(
-            currentHealth, maximumHealth, currentMana, maximumMana, runData);
+        // Algorithmic mode is retained as a control condition for the study.
+        if (!neuralDDAEnabled || neuralDdaPolicy == null ||
+            currentRoom == null || currentRoom.IsCleared ||
+            (currentRoom.Type != RoguelikeRoomType.Combat &&
+             currentRoom.Type != RoguelikeRoomType.Stairs))
+        {
+            currentRoomDifficultyProfile = RoguelikeDifficultyDirector.Evaluate(
+                currentHealth, maximumHealth, currentMana, maximumMana, runData);
+            hasCurrentRoomDifficultyProfile = true;
+            return currentRoomDifficultyProfile;
+        }
+
+        float healthRatio = Mathf.Clamp01(currentHealth / maximumHealth);
+        float manaRatio = Mathf.Clamp01(currentMana / Mathf.Max(1f, maximumMana));
+        float damagePower = Mathf.InverseLerp(7.5f, 32.5f, runData.StaffDamage);
+        float vitalityPower = Mathf.InverseLerp(100f, 300f, runData.MaximumHealth);
+        float defencePower = Mathf.InverseLerp(0f, 0.4f, runData.DamageReduction);
+        float manaPower = Mathf.InverseLerp(15f, 40f, runData.ManaRegeneration);
+        float buildPower = Mathf.Clamp01(
+            damagePower * 0.50f + vitalityPower * 0.18f +
+            defencePower * 0.20f + manaPower * 0.12f);
+        float resourcePower = healthRatio * 0.70f + manaRatio * 0.30f;
+        float challenge = Mathf.Clamp01(buildPower * 0.45f + resourcePower * 0.55f);
+
+        float[] inputs =
+        {
+            healthRatio,
+            manaRatio,
+            damagePower,
+            vitalityPower,
+            defencePower,
+            manaPower,
+            Mathf.Clamp01((CurrentFloor - 1) / 2f),
+            currentRoom.Type == RoguelikeRoomType.Stairs ? 1f : 0f,
+            Mathf.Clamp01((lastRoomReward + 1f) * 0.5f),
+            lastRoomDamageRatio,
+            Mathf.Clamp01(lastRoomDuration / 90f),
+            Mathf.Clamp01(completedCombatRooms / 30f),
+            Mathf.Clamp01(activeRoomSpawnedEnemies / 10f),
+            Mathf.Clamp01(runData.Mushrooms / 150f),
+            Mathf.Clamp01(runData.StaffDamage / 32.5f)
+        };
+
+        // Six three-choice groups + a binary chest-reward decision.
+        AdaptiveDdaPolicy.Decision decision = neuralDdaPolicy.Decide(
+            inputs, neuralTemperature);
+        activeRoomDecision = decision;
+
+        float enemyCount = SelectMultiplier(decision.Actions[0], 0.80f, 1f, 1.22f);
+        float enemyHealth = SelectMultiplier(decision.Actions[1], 0.85f, 1f, 1.18f);
+        float enemyDamage = SelectMultiplier(decision.Actions[2], 0.82f, 1f, 1.18f);
+        float trapCount = SelectMultiplier(decision.Actions[3], 0.75f, 1f, 1.22f);
+        float itemDropChance = SelectMultiplier(decision.Actions[4], 0.30f, 0.45f, 0.60f);
+        float mushroomDrop = SelectMultiplier(decision.Actions[5], 0.95f, 1.15f, 1.35f);
+        int bonusChestItems = decision.Actions[6] == 1 ? 1 : 0;
+
+        currentRoomDifficultyProfile = new RoguelikeDifficultyProfile(
+            enemyCount,
+            enemyHealth,
+            enemyDamage,
+            trapCount,
+            itemDropChance,
+            mushroomDrop,
+            healthRatio,
+            manaRatio,
+            challenge,
+            bonusChestItems);
+        hasCurrentRoomDifficultyProfile = true;
+
+        if (logNeuralDda)
+        {
+            Debug.Log(
+                "Roguelike Neural DDA: этаж " + CurrentFloor +
+                ", комната " + currentRoom.Index +
+                ", враги x" + enemyCount.ToString("0.00", CultureInfo.InvariantCulture) +
+                ", HP врагов x" + enemyHealth.ToString("0.00", CultureInfo.InvariantCulture) +
+                ", урон x" + enemyDamage.ToString("0.00", CultureInfo.InvariantCulture) +
+                ", ловушки x" + trapCount.ToString("0.00", CultureInfo.InvariantCulture) +
+                ", шанс предмета " + itemDropChance.ToString("P0", CultureInfo.InvariantCulture) +
+                ", updates=" + neuralDdaPolicy.UpdateCount);
+        }
+
+        return currentRoomDifficultyProfile;
+    }
+
+    private static float SelectMultiplier(int action, float easy, float normal, float hard)
+    {
+        switch (Mathf.Clamp(action, 0, 2))
+        {
+            case 0: return easy;
+            case 2: return hard;
+            default: return normal;
+        }
     }
 
     public static Transform ProjectileRoot =>
@@ -165,6 +287,23 @@ public class RoguelikeSession : MonoBehaviour
 
         Instance = this;
         PlayerRunData.EnsureInstance();
+
+        neuralModelPath = Path.Combine(Application.persistentDataPath,
+            "RoguelikeDDA", "neural-model.json");
+        neuralMetricsPath = Path.Combine(Application.persistentDataPath,
+            "RoguelikeDDA", "room-metrics.csv");
+        bool loaded;
+        neuralDdaPolicy = AdaptiveDdaPolicy.LoadOrCreate(
+            neuralModelPath, 15, new[] { 3, 3, 3, 3, 3, 3, 2 },
+            neuralRandomSeed, out loaded);
+        if (logNeuralDda)
+        {
+            Debug.Log("Roguelike Neural DDA: каталог данных — " +
+                Path.Combine(Application.persistentDataPath, "RoguelikeDDA"));
+            Debug.Log(loaded
+                ? "Roguelike Neural DDA: сохранённая модель загружена. Обновлений: " + neuralDdaPolicy.UpdateCount
+                : "Roguelike Neural DDA: создана новая модель.");
+        }
     }
 
     private IEnumerator Start()
@@ -313,6 +452,10 @@ public class RoguelikeSession : MonoBehaviour
         enemiesRemaining = 0;
         activeMerchant = null;
         shopOpen = false;
+        hasCurrentRoomDifficultyProfile = false;
+        currentRoomDifficultyProfile = default(RoguelikeDifficultyProfile);
+        activeRoomDecision = null;
+        activeRoomSpawnedEnemies = 0;
 
         RoguelikeDifficultyProfile difficulty = GetCurrentDifficultyProfile();
         int spawnedEnemies = roomGenerator.GenerateRoom(
@@ -326,6 +469,19 @@ public class RoguelikeSession : MonoBehaviour
             ", здоровье врагов x" + difficulty.EnemyHealthMultiplier.ToString("0.00") +
             ", шанс предмета " + Mathf.RoundToInt(difficulty.ItemDropChance * 100f) + "%.");
         enemiesRemaining = spawnedEnemies;
+
+        if (activeRoomDecision != null && spawnedEnemies > 0 &&
+            (currentRoom.Type == RoguelikeRoomType.Combat ||
+             currentRoom.Type == RoguelikeRoomType.Stairs))
+        {
+            activeRoomStartedAt = Time.time;
+            activeRoomStartHealth = playerHealth != null
+                ? playerHealth.CurrentHealth : maximumHealthForRoom();
+            activeRoomDamageTaken = 0f;
+            activeRoomSpawnedEnemies = spawnedEnemies;
+            if (logNeuralDda)
+                Debug.Log("Roguelike Neural DDA: начато обучение по комнате, врагов: " + spawnedEnemies);
+        }
 
         if (currentRoom.Type == RoguelikeRoomType.Combat && spawnedEnemies == 0)
             currentRoom.IsCleared = true;
@@ -529,10 +685,105 @@ public class RoguelikeSession : MonoBehaviour
         if (enemiesRemaining == 0 && currentRoom != null)
         {
             MarkCurrentRoomCleared();
+            CompleteActiveRoom(true);
             ShowHint(currentRoom.IsExit
                 ? "Последняя комната зачищена. Выход открыт!"
                 : "Комната зачищена. Выходы открыты!");
         }
+    }
+
+    private float maximumHealthForRoom()
+    {
+        return playerHealth != null ? playerHealth.MaxHealth :
+            PlayerRunData.EnsureInstance().MaximumHealth;
+    }
+
+    private void CompleteActiveRoom(bool cleared)
+    {
+        if (activeRoomDecision == null)
+            return;
+
+        float duration = Mathf.Max(1f, Time.time - activeRoomStartedAt);
+        float currentHealth = playerHealth != null ? playerHealth.CurrentHealth : 0f;
+        float maxHealth = Mathf.Max(1f, playerHealth != null
+            ? playerHealth.MaxHealth : PlayerRunData.EnsureInstance().MaximumHealth);
+        float healthRatio = Mathf.Clamp01(currentHealth / maxHealth);
+        float damage = Mathf.Max(activeRoomDamageTaken, activeRoomStartHealth - currentHealth);
+        float damageRatio = Mathf.Clamp01(damage / maxHealth);
+        float targetDamage = maxHealth * targetPlayerDamagePerRoom;
+        float pressure = Mathf.Clamp(
+            1f - 2f * Mathf.Abs(damage - targetDamage) / Mathf.Max(targetDamage, maxHealth * 0.05f),
+            -1f, 1f);
+        float completion = cleared ? 1f : -1f;
+        float survival = Mathf.Clamp(2f * healthRatio - 1f, -1f, 1f);
+        lastRoomReward = Mathf.Clamp(
+            pressure * 0.55f + completion * 0.25f + survival * 0.20f,
+            -1f, 1f);
+        lastRoomDuration = duration;
+        lastRoomDamageRatio = damageRatio;
+
+        if (onlineTrainingEnabled && neuralDdaPolicy != null)
+            neuralDdaPolicy.Train(activeRoomDecision, lastRoomReward,
+                neuralLearningRate, rewardBaselineSmoothing);
+
+        if (writeNeuralMetricsCsv)
+            AppendRoguelikeMetrics(cleared, duration, damage, healthRatio, lastRoomReward);
+
+        if (cleared)
+            completedCombatRooms++;
+
+        if (logNeuralDda)
+        {
+            Debug.Log("Roguelike Neural DDA: комната " +
+                (cleared ? "пройдена" : "прервана смертью") +
+                ", reward=" + lastRoomReward.ToString("0.000", CultureInfo.InvariantCulture) +
+                ", damage=" + damage.ToString("0.0", CultureInfo.InvariantCulture) +
+                ", updates=" + (neuralDdaPolicy != null ? neuralDdaPolicy.UpdateCount : 0));
+        }
+
+        SaveNeuralDda();
+        activeRoomDecision = null;
+        activeRoomSpawnedEnemies = 0;
+    }
+
+    private void AppendRoguelikeMetrics(
+        bool cleared, float duration, float damage, float healthRatio, float reward)
+    {
+        try
+        {
+            string directory = Path.GetDirectoryName(neuralMetricsPath);
+            if (!string.IsNullOrEmpty(directory))
+                Directory.CreateDirectory(directory);
+
+            bool header = !File.Exists(neuralMetricsPath) ||
+                new FileInfo(neuralMetricsPath).Length == 0;
+            using (StreamWriter writer = new StreamWriter(neuralMetricsPath, true))
+            {
+                if (header)
+                    writer.WriteLine("floor,room,room_type,cleared,duration,damage,health_ratio,reward,nn_updates");
+
+                writer.WriteLine(string.Join(",",
+                    CurrentFloor.ToString(CultureInfo.InvariantCulture),
+                    currentRoom != null ? currentRoom.Index.ToString(CultureInfo.InvariantCulture) : "-1",
+                    currentRoom != null ? currentRoom.Type.ToString() : "Unknown",
+                    cleared ? "1" : "0",
+                    duration.ToString("0.000", CultureInfo.InvariantCulture),
+                    damage.ToString("0.000", CultureInfo.InvariantCulture),
+                    healthRatio.ToString("0.000", CultureInfo.InvariantCulture),
+                    reward.ToString("0.000", CultureInfo.InvariantCulture),
+                    neuralDdaPolicy != null ? neuralDdaPolicy.UpdateCount.ToString(CultureInfo.InvariantCulture) : "0"));
+            }
+        }
+        catch (System.Exception exception)
+        {
+            Debug.LogWarning("Roguelike Neural DDA: не удалось записать CSV. " + exception.Message);
+        }
+    }
+
+    private void SaveNeuralDda()
+    {
+        if (neuralDdaPolicy != null && !string.IsNullOrEmpty(neuralModelPath))
+            neuralDdaPolicy.Save(neuralModelPath);
     }
 
     public void OpenChest(Vector2 position)
@@ -942,6 +1193,7 @@ public class RoguelikeSession : MonoBehaviour
         if (inLobby) return false;
 
         deathScreenShown = true;
+        CompleteActiveRoom(false);
         shopOpen = false;
         activeMerchant = null;
 
@@ -973,6 +1225,16 @@ public class RoguelikeSession : MonoBehaviour
 
         Time.timeScale = 0f;
         return true;
+    }
+
+    private void OnApplicationQuit()
+    {
+        SaveNeuralDda();
+    }
+
+    private void OnDisable()
+    {
+        SaveNeuralDda();
     }
 
     private string GetRoomLabel(RoguelikeRoomType type)
