@@ -1,5 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -94,6 +96,17 @@ public class TowerDefenceManager : MonoBehaviour
     [SerializeField, Min(1f)] private float bossGhostHealth = 10000f;
     [SerializeField, Min(0.05f)] private float bossGhostSpeed = 0.45f;
     [SerializeField, Min(0.1f)] private float bossGhostSize = 2.2f;
+
+    [Header("Нейросетевая DDA Tower Defence")]
+    [SerializeField] private bool neuralDDAEnabled = true;
+    [SerializeField] private bool onlineTrainingEnabled = true;
+    [SerializeField, Range(0.25f, 3f)] private float neuralTemperature = 1.15f;
+    [SerializeField, Range(0.0001f, 0.05f)] private float neuralLearningRate = 0.0025f;
+    [SerializeField, Range(0.01f, 0.5f)] private float rewardBaselineSmoothing = 0.08f;
+    [SerializeField] private int neuralRandomSeed = 130;
+    [SerializeField, Range(0.01f, 0.25f)] private float targetLeakRatio = 0.08f;
+    [SerializeField] private bool logNeuralDda = true;
+    [SerializeField] private bool writeNeuralMetricsCsv = true;
 
     [Header("Награда за отбитую волну")]
     [SerializeField, Min(0)] private int waveRewardBaseMushrooms = 6;
@@ -197,6 +210,17 @@ public class TowerDefenceManager : MonoBehaviour
     private float nextWaveEnemyMultiplier = 1f;
     // Values above 1 spawn enemies more frequently; below 1 gives the player more time.
     private float nextWaveSpawnPaceMultiplier = 1f;
+    private float activeWaveEnemyHealthMultiplier = 1f;
+    private float activeWaveEnemySpeedMultiplier = 1f;
+    private AdaptiveDdaPolicy neuralDdaPolicy;
+    private string neuralModelPath;
+    private string neuralMetricsPath;
+    private float lastWaveLeakRatio;
+    private float lastWaveDuration;
+    private float lastWaveReward;
+    private int totalGhostsLeaked;
+    private float waveStartGrandpaHealth;
+    private float waveStartTime;
     private AudioSource soundSource;
     private AudioSource ambientSource;
     private Canvas grandpaHealthCanvas;
@@ -233,6 +257,22 @@ public class TowerDefenceManager : MonoBehaviour
         Instance = this;
         grandpaHealth = grandpaMaximumHealth;
         mushrooms = startingMushrooms;
+        neuralModelPath = Path.Combine(Application.persistentDataPath,
+            "TowerDefenceDDA", "neural-model.json");
+        neuralMetricsPath = Path.Combine(Application.persistentDataPath,
+            "TowerDefenceDDA", "wave-metrics.csv");
+        bool neuralModelLoaded;
+        neuralDdaPolicy = AdaptiveDdaPolicy.LoadOrCreate(
+            neuralModelPath, 16, new[] { 3, 3, 3, 3 },
+            neuralRandomSeed, out neuralModelLoaded);
+        if (logNeuralDda)
+        {
+            Debug.Log("Tower Defence Neural DDA: каталог данных — " +
+                Path.Combine(Application.persistentDataPath, "TowerDefenceDDA"), this);
+            Debug.Log(neuralModelLoaded
+                ? "Tower Defence Neural DDA: сохранённая модель загружена. Обновлений: " + neuralDdaPolicy.UpdateCount
+                : "Tower Defence Neural DDA: создана новая модель.", this);
+        }
         waveSpawner = GetComponent<TowerDefenceWaveSpawner>();
         soundSource = GetComponent<AudioSource>();
         if (soundSource == null)
@@ -370,6 +410,12 @@ public class TowerDefenceManager : MonoBehaviour
         completedWaves = 0;
         nextWaveEnemyMultiplier = 1f;
         nextWaveSpawnPaceMultiplier = 1f;
+        activeWaveEnemyHealthMultiplier = 1f;
+        activeWaveEnemySpeedMultiplier = 1f;
+        lastWaveLeakRatio = 0f;
+        lastWaveDuration = 0f;
+        lastWaveReward = 0f;
+        totalGhostsLeaked = 0;
         StartCoroutine(ShowInstructionsAndRun());
     }
 
@@ -436,19 +482,6 @@ public class TowerDefenceManager : MonoBehaviour
 
         for (int wave = 1; wave <= totalWaves; wave++)
         {
-            float waveEnemyMultiplier = nextWaveEnemyMultiplier;
-            float waveSpawnPaceMultiplier = nextWaveSpawnPaceMultiplier;
-            ghostsReachedGrandpaThisWave = 0;
-            int expectedGhosts = waveSpawner.GetEnemyCountForWave(
-                wave, waveEnemyMultiplier) + (wave == 15 ? 1 : 0);
-            if (expectedGhosts <= 0)
-            {
-                ReportWaveSetupFailure(
-                    "Волна " + wave + " пуста. Победа не засчитывается.");
-                waveLoopRunning = false;
-                yield break;
-            }
-
             while (countdown > 0f && !gameOver)
             {
                 countdown -= Time.deltaTime;
@@ -464,15 +497,64 @@ public class TowerDefenceManager : MonoBehaviour
             currentWave = wave;
             ShowGrandpaPhrase();
             countdownActive = false;
+
+            AdaptiveDdaPolicy.Decision waveDecision = null;
+            float waveEnemyMultiplier = nextWaveEnemyMultiplier;
+            float waveSpawnPaceMultiplier = nextWaveSpawnPaceMultiplier;
+            activeWaveEnemyHealthMultiplier = 1f;
+            activeWaveEnemySpeedMultiplier = 1f;
+
+            if (neuralDDAEnabled && neuralDdaPolicy != null)
+            {
+                waveDecision = neuralDdaPolicy.Decide(
+                    BuildTowerDefenceNeuralInput(wave), neuralTemperature);
+                waveEnemyMultiplier = SelectMultiplier(
+                    waveDecision.Actions[0], 0.82f, 1f, 1.22f);
+                waveSpawnPaceMultiplier = SelectMultiplier(
+                    waveDecision.Actions[1], 0.84f, 1f, 1.18f);
+                activeWaveEnemyHealthMultiplier = SelectMultiplier(
+                    waveDecision.Actions[2], 0.90f, 1f, 1.12f);
+                activeWaveEnemySpeedMultiplier = SelectMultiplier(
+                    waveDecision.Actions[3], 0.90f, 1f, 1.10f);
+
+                nextWaveEnemyMultiplier = waveEnemyMultiplier;
+                nextWaveSpawnPaceMultiplier = waveSpawnPaceMultiplier;
+            }
+
+            ghostsReachedGrandpaThisWave = 0;
+            int expectedGhosts = waveSpawner.GetEnemyCountForWave(
+                wave, waveEnemyMultiplier) + (wave == 15 ? 1 : 0);
+            if (expectedGhosts <= 0)
+            {
+                ReportWaveSetupFailure(
+                    "Волна " + wave + " пуста. Победа не засчитывается.");
+                waveLoopRunning = false;
+                yield break;
+            }
+
+            waveStartGrandpaHealth = grandpaHealth;
+            waveStartTime = Time.time;
             PlaySound(waveStartSound, 0.55f);
+            if (logNeuralDda)
+            {
+                Debug.Log(
+                    "Tower Defence Neural DDA: волна " + wave +
+                    ", количество x" + waveEnemyMultiplier.ToString("0.00", CultureInfo.InvariantCulture) +
+                    ", темп x" + waveSpawnPaceMultiplier.ToString("0.00", CultureInfo.InvariantCulture) +
+                    ", HP x" + activeWaveEnemyHealthMultiplier.ToString("0.00", CultureInfo.InvariantCulture) +
+                    ", скорость x" + activeWaveEnemySpeedMultiplier.ToString("0.00", CultureInfo.InvariantCulture),
+                    this);
+            }
 
             int spawnedBeforeWave = totalSpawnedGhosts;
             yield return StartCoroutine(
                 waveSpawner.SpawnWave(
                     wave, this, waveEnemyMultiplier, waveSpawnPaceMultiplier));
 
+            int actuallySpawned = totalSpawnedGhosts - spawnedBeforeWave;
             if (gameOver)
             {
+                CompleteNeuralWave(waveDecision, wave, actuallySpawned, false);
                 waveLoopRunning = false;
                 yield break;
             }
@@ -480,7 +562,7 @@ public class TowerDefenceManager : MonoBehaviour
             if (wave == 15)
                 SpawnGhost(TowerDefenceGhostType.Boss);
 
-            int actuallySpawned = totalSpawnedGhosts - spawnedBeforeWave;
+            actuallySpawned = totalSpawnedGhosts - spawnedBeforeWave;
             if (actuallySpawned != expectedGhosts)
             {
                 ReportWaveSetupFailure(
@@ -494,17 +576,18 @@ public class TowerDefenceManager : MonoBehaviour
             while (activeGhosts.Count > 0 && !gameOver)
                 yield return null;
 
-            if (!gameOver)
-                PlaySound(waveEndSound, 0.5f);
-
             if (gameOver)
             {
+                CompleteNeuralWave(waveDecision, wave, actuallySpawned, false);
                 waveLoopRunning = false;
                 yield break;
             }
 
+            PlaySound(waveEndSound, 0.5f);
             completedWaves = wave;
-            UpdateAdaptiveWaveDifficulty(wave, actuallySpawned);
+            CompleteNeuralWave(waveDecision, wave, actuallySpawned, true);
+            if (!neuralDDAEnabled)
+                UpdateAdaptiveWaveDifficulty(wave, actuallySpawned);
             GrantWaveMushroomReward(wave, actuallySpawned);
             CreateWaveRewardDrop(wave);
 
@@ -540,6 +623,178 @@ public class TowerDefenceManager : MonoBehaviour
         }
 
         waveLoopRunning = false;
+    }
+
+    private static float SelectMultiplier(int action, float easy, float normal, float hard)
+    {
+        switch (Mathf.Clamp(action, 0, 2))
+        {
+            case 0: return easy;
+            case 2: return hard;
+            default: return normal;
+        }
+    }
+
+    private float[] BuildTowerDefenceNeuralInput(int waveNumber)
+    {
+        int machineGunCount = 0;
+        int standardCount = 0;
+        int cannonCount = 0;
+        float totalLevels = 0f;
+        int validTowerCount = 0;
+
+        for (int i = 0; i < towers.Count; i++)
+        {
+            TowerDefenceTower tower = towers[i];
+            if (tower == null) continue;
+
+            validTowerCount++;
+            totalLevels += tower.Level;
+            switch (tower.Type)
+            {
+                case TowerDefenceTowerType.MachineGun: machineGunCount++; break;
+                case TowerDefenceTowerType.Cannon: cannonCount++; break;
+                default: standardCount++; break;
+            }
+        }
+
+        float towerCountDenominator = Mathf.Max(1f, validTowerCount);
+        float averageLevel = validTowerCount > 0
+            ? totalLevels / (validTowerCount * Mathf.Max(1f, maximumTowerLevel))
+            : 0f;
+
+        return new[]
+        {
+            Mathf.Clamp01((waveNumber - 1f) / Mathf.Max(1f, waveSpawner.TotalWaves - 1f)),
+            Mathf.Clamp01(grandpaHealth / Mathf.Max(1f, grandpaMaximumHealth)),
+            Mathf.Clamp01(mushrooms / 150f),
+            Mathf.Clamp01(validTowerCount / 20f),
+            Mathf.Clamp01(machineGunCount / towerCountDenominator),
+            Mathf.Clamp01(standardCount / towerCountDenominator),
+            Mathf.Clamp01(cannonCount / towerCountDenominator),
+            Mathf.Clamp01(averageLevel),
+            Mathf.Clamp01(lastWaveLeakRatio),
+            Mathf.Clamp01(lastWaveDuration / 120f),
+            Mathf.Clamp01((lastWaveReward + 1f) * 0.5f),
+            Mathf.Clamp01(nextWaveEnemyMultiplier / 1.35f),
+            Mathf.Clamp01(nextWaveSpawnPaceMultiplier / 1.35f),
+            Mathf.Clamp01(totalGhostsLeaked / 100f),
+            Mathf.Clamp01(totalSpawnedGhosts / 400f),
+            Mathf.Clamp01((waveNumber - 1f) / 15f)
+        };
+    }
+
+    private void CompleteNeuralWave(
+        AdaptiveDdaPolicy.Decision decision,
+        int waveNumber,
+        int spawnedCount,
+        bool survived)
+    {
+        lastWaveDuration = Mathf.Max(1f, Time.time - waveStartTime);
+        lastWaveLeakRatio = spawnedCount > 0
+            ? Mathf.Clamp01(ghostsReachedGrandpaThisWave / (float)spawnedCount)
+            : 1f;
+
+        float defenceQuality = Mathf.Clamp(1f - 2f * lastWaveLeakRatio, -1f, 1f);
+        float challengeQuality = Mathf.Clamp(
+            1f - Mathf.Abs(lastWaveLeakRatio - targetLeakRatio) /
+                Mathf.Max(0.10f, targetLeakRatio * 2f),
+            -1f, 1f);
+        float grandpaRatio = Mathf.Clamp01(
+            grandpaHealth / Mathf.Max(1f, grandpaMaximumHealth));
+        float survivalQuality = Mathf.Clamp(2f * grandpaRatio - 1f, -1f, 1f);
+        if (!survived)
+            survivalQuality = Mathf.Min(survivalQuality, -0.5f);
+
+        lastWaveReward = Mathf.Clamp(
+            defenceQuality * 0.60f +
+            challengeQuality * 0.25f +
+            survivalQuality * 0.15f,
+            -1f, 1f);
+
+        if (decision != null && neuralDdaPolicy != null)
+        {
+            if (onlineTrainingEnabled)
+                neuralDdaPolicy.Train(
+                    decision, lastWaveReward, neuralLearningRate, rewardBaselineSmoothing);
+            SaveNeuralDda();
+            if (writeNeuralMetricsCsv)
+                AppendTowerDefenceMetrics(
+                    waveNumber, spawnedCount, survived, grandpaRatio, lastWaveReward);
+
+            if (logNeuralDda)
+            {
+                Debug.Log(
+                    "Tower Defence Neural DDA: wave=" + waveNumber +
+                    ", escaped=" + ghostsReachedGrandpaThisWave + "/" + spawnedCount +
+                    ", leak=" + lastWaveLeakRatio.ToString("P0", CultureInfo.InvariantCulture) +
+                    ", reward=" + lastWaveReward.ToString("0.000", CultureInfo.InvariantCulture) +
+                    ", updates=" + neuralDdaPolicy.UpdateCount,
+                    this);
+            }
+        }
+        else if (logNeuralDda)
+        {
+            Debug.Log(
+                "Tower Defence: algorithmic DDA wave=" + waveNumber +
+                ", leak=" + lastWaveLeakRatio.ToString("P0", CultureInfo.InvariantCulture),
+                this);
+        }
+    }
+
+    private void AppendTowerDefenceMetrics(
+        int waveNumber, int spawnedCount, bool survived, float grandpaRatio, float reward)
+    {
+        try
+        {
+            string directory = Path.GetDirectoryName(neuralMetricsPath);
+            if (!string.IsNullOrEmpty(directory))
+                Directory.CreateDirectory(directory);
+
+            bool header = !File.Exists(neuralMetricsPath) ||
+                new FileInfo(neuralMetricsPath).Length == 0;
+            using (StreamWriter writer = new StreamWriter(neuralMetricsPath, true))
+            {
+                if (header)
+                {
+                    writer.WriteLine(
+                        "wave,mode,spawned,escaped,leak_ratio,grandpa_hp_ratio,mushrooms,towers," +
+                        "wave_seconds,reward,nn_updates,count_multiplier,spawn_pace,health_multiplier,speed_multiplier");
+                }
+
+                writer.WriteLine(string.Join(",",
+                    waveNumber.ToString(CultureInfo.InvariantCulture),
+                    decisionMode(),
+                    spawnedCount.ToString(CultureInfo.InvariantCulture),
+                    ghostsReachedGrandpaThisWave.ToString(CultureInfo.InvariantCulture),
+                    lastWaveLeakRatio.ToString("0.000", CultureInfo.InvariantCulture),
+                    grandpaRatio.ToString("0.000", CultureInfo.InvariantCulture),
+                    mushrooms.ToString(CultureInfo.InvariantCulture),
+                    towers.Count.ToString(CultureInfo.InvariantCulture),
+                    lastWaveDuration.ToString("0.000", CultureInfo.InvariantCulture),
+                    reward.ToString("0.000", CultureInfo.InvariantCulture),
+                    neuralDdaPolicy != null ? neuralDdaPolicy.UpdateCount.ToString(CultureInfo.InvariantCulture) : "0",
+                    nextWaveEnemyMultiplier.ToString("0.000", CultureInfo.InvariantCulture),
+                    nextWaveSpawnPaceMultiplier.ToString("0.000", CultureInfo.InvariantCulture),
+                    activeWaveEnemyHealthMultiplier.ToString("0.000", CultureInfo.InvariantCulture),
+                    activeWaveEnemySpeedMultiplier.ToString("0.000", CultureInfo.InvariantCulture)));
+            }
+        }
+        catch (System.Exception exception)
+        {
+            Debug.LogWarning("Tower Defence Neural DDA: не удалось записать CSV. " + exception.Message, this);
+        }
+    }
+
+    private string decisionMode()
+    {
+        return neuralDDAEnabled ? "neural" : "algorithmic";
+    }
+
+    private void SaveNeuralDda()
+    {
+        if (neuralDdaPolicy != null && !string.IsNullOrEmpty(neuralModelPath))
+            neuralDdaPolicy.Save(neuralModelPath);
     }
 
     private void UpdateAdaptiveWaveDifficulty(int completedWave, int spawnedCount)
@@ -617,6 +872,16 @@ public class TowerDefenceManager : MonoBehaviour
         Debug.LogError("Tower Defence: " + message, this);
     }
 
+    private void OnApplicationQuit()
+    {
+        SaveNeuralDda();
+    }
+
+    private void OnDisable()
+    {
+        SaveNeuralDda();
+    }
+
     private void CreateStarterTower()
     {
         // Удалено: стартовая башня больше не создаётся бесплатно.
@@ -692,6 +957,9 @@ public class TowerDefenceManager : MonoBehaviour
                 break;
         }
 
+        health *= Mathf.Clamp(activeWaveEnemyHealthMultiplier, 0.85f, 1.15f);
+        speed *= Mathf.Clamp(activeWaveEnemySpeedMultiplier, 0.85f, 1.15f);
+
         GameObject ghostObject = new GameObject("TDS Ghost • " + type);
         ghostObject.transform.position = route.Length > 0 ? route[0] : spawnPosition;
         ghostObject.AddComponent<Rigidbody2D>();
@@ -713,6 +981,7 @@ public class TowerDefenceManager : MonoBehaviour
     {
         activeGhosts.Remove(ghost);
         ghostsReachedGrandpaThisWave++;
+        totalGhostsLeaked++;
         float damage = Mathf.Max(0f, remainingHealth);
         grandpaHealth = Mathf.Max(0f, grandpaHealth - damage);
         UpdateGrandpaHealthWorldCanvas();
