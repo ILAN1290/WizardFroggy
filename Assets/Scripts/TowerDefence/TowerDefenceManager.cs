@@ -1826,20 +1826,59 @@ public class TowerDefenceManager : MonoBehaviour
 
         if (Time.time < statusUntil && !string.IsNullOrEmpty(statusMessage))
         {
-            GUIStyle statusStyle = new GUIStyle(GUI.skin.label);
-            statusStyle.fontSize = 18;
-            statusStyle.fontStyle = FontStyle.Bold;
-            statusStyle.alignment = TextAnchor.MiddleCenter;
-            statusStyle.normal.textColor = Color.white;
             float statusY = Mathf.Clamp(154f, 8f, Mathf.Max(8f, Screen.height - 50f));
             Rect statusRect = new Rect(
                 Screen.width * 0.5f - 220f, statusY, 440f, 42f);
             DrawSprite(statusRect, statusBackgroundSprite);
-            GUI.Label(statusRect, statusMessage, statusStyle);
+
+            // Текст рисуется только внутри внутренней области рамки.
+            // Для длинных уведомлений размер шрифта уменьшается, а текст переносится.
+            Rect statusTextRect = new Rect(
+                statusRect.x + 22f,
+                statusRect.y + 5f,
+                statusRect.width - 44f,
+                statusRect.height - 10f);
+            GUIStyle statusStyle = CreateFittedPanelTextStyle(
+                GUI.skin.label, statusMessage, statusTextRect, 18, 10, true);
+            GUI.Label(statusTextRect, statusMessage, statusStyle);
         }
 
         if (gameOver || victory)
             DrawEndScreen();
+    }
+
+    private static GUIStyle CreateFittedPanelTextStyle(
+        GUIStyle baseStyle,
+        string content,
+        Rect textRect,
+        int preferredFontSize,
+        int minimumFontSize,
+        bool wordWrap)
+    {
+        GUIStyle style = new GUIStyle(baseStyle ?? GUI.skin.label);
+        style.fontStyle = FontStyle.Bold;
+        style.alignment = TextAnchor.MiddleCenter;
+        style.wordWrap = wordWrap;
+        style.clipping = TextClipping.Clip;
+        style.padding = new RectOffset(0, 0, 0, 0);
+        style.margin = new RectOffset(0, 0, 0, 0);
+        style.normal.textColor = Color.white;
+
+        GUIContent guiContent = new GUIContent(content ?? string.Empty);
+        for (int fontSize = preferredFontSize;
+             fontSize >= minimumFontSize;
+             fontSize--)
+        {
+            style.fontSize = fontSize;
+            float measuredWidth = style.CalcSize(guiContent).x;
+            float measuredHeight = style.CalcHeight(
+                guiContent, Mathf.Max(1f, textRect.width));
+            bool widthFits = wordWrap || measuredWidth <= textRect.width;
+            if (widthFits && measuredHeight <= textRect.height)
+                break;
+        }
+
+        return style;
     }
 
     private void DrawHud()
@@ -1868,29 +1907,35 @@ public class TowerDefenceManager : MonoBehaviour
             ? "Волны: " + completedWaves + " / " + totalWaves
             : !gameStarted ? "Подготовка" :
                 "Волна: " + currentWave + " / " + totalWaves;
-        GUI.Label(new Rect(wavePanel.x + 8f, wavePanel.y + 5f, wavePanel.width - 16f, 38f),
-            waveText, heading);
+
+        Rect waveTextRect = new Rect(
+            wavePanel.x + 22f, wavePanel.y + 8f,
+            wavePanel.width - 44f, wavePanel.height - 16f);
+        GUIStyle waveTextStyle = CreateFittedPanelTextStyle(
+            heading, waveText, waveTextRect, 23, 15, false);
+        GUI.Label(waveTextRect, waveText, waveTextStyle);
 
         if (countdownActive)
         {
-            // Пропорции фонового спрайта длинные, поэтому панель не растягиваем по высоте.
             Rect timerPanel = new Rect(Screen.width * 0.5f - 165f, 84f, 330f, 62f);
             DrawSprite(timerPanel, timerBackgroundSprite);
 
-            GUIStyle timerCaption = new GUIStyle(GUI.skin.label);
-            timerCaption.fontSize = 15;
-            timerCaption.fontStyle = FontStyle.Bold;
-            timerCaption.alignment = TextAnchor.MiddleCenter;
-            timerCaption.normal.textColor = Color.white;
-            GUI.Label(new Rect(timerPanel.x + 10f, timerPanel.y + 3f, timerPanel.width - 20f, 19f),
-                "ОСТАЛОСЬ ВРЕМЕНИ",
-                timerCaption);
+            Rect timerCaptionRect = new Rect(
+                timerPanel.x + 22f, timerPanel.y + 6f,
+                timerPanel.width - 44f, 18f);
+            GUIStyle timerCaption = CreateFittedPanelTextStyle(
+                GUI.skin.label, "ОСТАЛОСЬ ВРЕМЕНИ",
+                timerCaptionRect, 14, 10, false);
+            GUI.Label(timerCaptionRect, "ОСТАЛОСЬ ВРЕМЕНИ", timerCaption);
 
-            GUIStyle timerNumber = new GUIStyle(heading);
-            timerNumber.fontSize = 28;
-            timerNumber.alignment = TextAnchor.MiddleCenter;
-            GUI.Label(new Rect(timerPanel.x + 10f, timerPanel.y + 21f, timerPanel.width - 20f, 36f),
-                Mathf.CeilToInt(Mathf.Max(0f, countdown)).ToString() + " сек.", timerNumber);
+            string remainingTimeText =
+                Mathf.CeilToInt(Mathf.Max(0f, countdown)).ToString() + " сек.";
+            Rect timerNumberRect = new Rect(
+                timerPanel.x + 22f, timerPanel.y + 24f,
+                timerPanel.width - 44f, 29f);
+            GUIStyle timerNumber = CreateFittedPanelTextStyle(
+                heading, remainingTimeText, timerNumberRect, 27, 17, false);
+            GUI.Label(timerNumberRect, remainingTimeText, timerNumber);
             DrawSkipWaveButton(timerPanel);
         }
     }

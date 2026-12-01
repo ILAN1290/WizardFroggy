@@ -33,8 +33,8 @@ public class TowerDefenceSceneController : MonoBehaviour
     [SerializeField] private float frogWalkSpeed = 3.8f;
     [Header("Положение двери")]
     [Tooltip("Мировые координаты центра двери. Меняй X/Y здесь — позиция не будет перезаписываться при запуске сцены.")]
-    [SerializeField] private Vector3 centralDoorPosition = new Vector3(0f, 3.15f, 0.15f);
-    [SerializeField] private Vector2 centralDoorColliderSize = new Vector2(3f, 2f);
+    [SerializeField] private Vector3 centralDoorPosition = new Vector3(0f, 3f, 0f);
+    [SerializeField] private Vector2 centralDoorColliderSize = new Vector2(0f, 3f);
     [Tooltip("Фактическая ширина прохода в стене. Визуальная дверь может занимать несколько тайлов.")]
     [SerializeField, Range(0.8f, 1.8f)] private float doorPassageWidth = 1.25f;
     [SerializeField, Min(0.1f)] private float doorTileSize = 1f;
