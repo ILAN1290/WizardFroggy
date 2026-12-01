@@ -138,6 +138,7 @@ public class RoguelikeSession : MonoBehaviour
     private float activeRoomStartHealth;
     private float activeRoomDamageTaken;
     private int activeRoomSpawnedEnemies;
+    private bool activeRoomTracked;
     private int completedCombatRooms;
     private float lastRoomReward;
     private float lastRoomDuration;
@@ -480,6 +481,7 @@ public class RoguelikeSession : MonoBehaviour
         currentRoomDifficultyProfile = default(RoguelikeDifficultyProfile);
         activeRoomDecision = null;
         activeRoomSpawnedEnemies = 0;
+        activeRoomTracked = false;
 
         RoguelikeDifficultyProfile difficulty = GetCurrentDifficultyProfile();
         int spawnedEnemies = roomGenerator.GenerateRoom(
@@ -494,17 +496,18 @@ public class RoguelikeSession : MonoBehaviour
             ", шанс предмета " + Mathf.RoundToInt(difficulty.ItemDropChance * 100f) + "%.");
         enemiesRemaining = spawnedEnemies;
 
-        if (activeRoomDecision != null && spawnedEnemies > 0 &&
+        if (spawnedEnemies > 0 &&
             (currentRoom.Type == RoguelikeRoomType.Combat ||
              currentRoom.Type == RoguelikeRoomType.Stairs))
         {
+            activeRoomTracked = true;
             activeRoomStartedAt = Time.time;
             activeRoomStartHealth = playerHealth != null
                 ? playerHealth.CurrentHealth : maximumHealthForRoom();
             activeRoomDamageTaken = 0f;
             activeRoomSpawnedEnemies = spawnedEnemies;
             if (logNeuralDda)
-                Debug.Log("Roguelike Neural DDA: начато обучение по комнате, врагов: " + spawnedEnemies);
+                Debug.Log("Roguelike DDA: начата регистрация комнаты, врагов: " + spawnedEnemies);
         }
 
         if (currentRoom.Type == RoguelikeRoomType.Combat && spawnedEnemies == 0)
@@ -727,7 +730,7 @@ public class RoguelikeSession : MonoBehaviour
 
     private void CompleteActiveRoom(bool cleared)
     {
-        if (activeRoomDecision == null)
+        if (!activeRoomTracked)
             return;
 
         float duration = Mathf.Max(1f, Time.time - activeRoomStartedAt);
@@ -749,7 +752,7 @@ public class RoguelikeSession : MonoBehaviour
         lastRoomDuration = duration;
         lastRoomDamageRatio = damageRatio;
 
-        if (onlineTrainingEnabled && neuralDdaPolicy != null)
+        if (activeRoomDecision != null && onlineTrainingEnabled && neuralDdaPolicy != null)
             neuralDdaPolicy.Train(activeRoomDecision, lastRoomReward,
                 neuralLearningRate, rewardBaselineSmoothing);
 
@@ -768,9 +771,11 @@ public class RoguelikeSession : MonoBehaviour
                 ", updates=" + (neuralDdaPolicy != null ? neuralDdaPolicy.UpdateCount : 0));
         }
 
-        SaveNeuralDda();
+        if (activeRoomDecision != null)
+            SaveNeuralDda();
         activeRoomDecision = null;
         activeRoomSpawnedEnemies = 0;
+        activeRoomTracked = false;
     }
 
     private void AppendRoguelikeMetrics(
@@ -787,12 +792,13 @@ public class RoguelikeSession : MonoBehaviour
             using (StreamWriter writer = new StreamWriter(neuralMetricsPath, true))
             {
                 if (header)
-                    writer.WriteLine("floor,room,room_type,cleared,duration,damage,health_ratio,reward,nn_updates");
+                    writer.WriteLine("floor,room,room_type,mode,cleared,duration,damage,health_ratio,reward,nn_updates");
 
                 writer.WriteLine(string.Join(",",
                     CurrentFloor.ToString(CultureInfo.InvariantCulture),
                     currentRoom != null ? currentRoom.Index.ToString(CultureInfo.InvariantCulture) : "-1",
                     currentRoom != null ? currentRoom.Type.ToString() : "Unknown",
+                    neuralDDAEnabled ? "neural" : "algorithmic",
                     cleared ? "1" : "0",
                     duration.ToString("0.000", CultureInfo.InvariantCulture),
                     damage.ToString("0.000", CultureInfo.InvariantCulture),
