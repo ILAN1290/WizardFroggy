@@ -785,6 +785,23 @@ public class TowerDefenceManager : MonoBehaviour
         return neuralDDAEnabled ? "neural" : "algorithmic";
     }
 
+    [ContextMenu("Нейросеть — сбросить обучение")]
+    public void ResetNeuralDda()
+    {
+        neuralDdaPolicy = new AdaptiveDdaPolicy(
+            16, new[] { 3, 3, 3, 3 }, neuralRandomSeed);
+        lastWaveLeakRatio = 0f;
+        lastWaveDuration = 0f;
+        lastWaveReward = 0f;
+        totalGhostsLeaked = 0;
+        nextWaveEnemyMultiplier = 1f;
+        nextWaveSpawnPaceMultiplier = 1f;
+        activeWaveEnemyHealthMultiplier = 1f;
+        activeWaveEnemySpeedMultiplier = 1f;
+        SaveNeuralDda();
+        Debug.Log("Tower Defence Neural DDA: модель сброшена. Обучение начнётся заново.", this);
+    }
+
     private void SaveNeuralDda()
     {
         if (neuralDdaPolicy != null && !string.IsNullOrEmpty(neuralModelPath))
