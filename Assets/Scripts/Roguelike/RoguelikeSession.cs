@@ -138,6 +138,7 @@ public class RoguelikeSession : MonoBehaviour
     private float activeRoomStartHealth;
     private float activeRoomDamageTaken;
     private int activeRoomSpawnedEnemies;
+    private int lastRoomEnemyCount;
     private bool activeRoomTracked;
     private int completedCombatRooms;
     private float lastRoomReward;
@@ -238,7 +239,7 @@ public class RoguelikeSession : MonoBehaviour
             lastRoomDamageRatio,
             Mathf.Clamp01(lastRoomDuration / 90f),
             Mathf.Clamp01(completedCombatRooms / 30f),
-            Mathf.Clamp01(activeRoomSpawnedEnemies / 10f),
+            Mathf.Clamp01(lastRoomEnemyCount / 10f),
             Mathf.Clamp01(runData.Mushrooms / 150f),
             Mathf.Clamp01(runData.StaffDamage / 32.5f)
         };
@@ -759,6 +760,7 @@ public class RoguelikeSession : MonoBehaviour
         if (writeNeuralMetricsCsv)
             AppendRoguelikeMetrics(cleared, duration, damage, healthRatio, lastRoomReward);
 
+        lastRoomEnemyCount = activeRoomSpawnedEnemies;
         if (cleared)
             completedCombatRooms++;
 
