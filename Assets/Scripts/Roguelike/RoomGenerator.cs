@@ -29,12 +29,12 @@ public class RoomGenerator : MonoBehaviour
     [SerializeField] private Sprite itemSprite;
 
     [Header("Размеры объектов торговца и лестницы")]
-    [SerializeField] private Vector2 merchantMaxWorldSize = new Vector2(1.56f, 2.10f);
-    [SerializeField] private Vector2 merchantBlockerWorldSize = new Vector2(1.00f, 1.56f);
+    [SerializeField] private Vector2 merchantMaxWorldSize = new Vector2(3.12f, 4.20f);
+    [SerializeField] private Vector2 merchantBlockerWorldSize = new Vector2(2.00f, 3.12f);
     [SerializeField, Min(0.1f)] private float merchantInteractionRadius = 1.7f;
     [SerializeField] private Vector2 merchantChestPositionAdjustment = Vector2.zero;
-    [SerializeField] private Vector2 merchantChestMaxWorldSize = new Vector2(1.10f, 0.70f);
-    [SerializeField] private Vector2 stairsMaxWorldSize = new Vector2(1.90f, 1.70f);
+    [SerializeField] private Vector2 merchantChestMaxWorldSize = new Vector2(2.20f, 1.40f);
+    [SerializeField] private Vector2 stairsMaxWorldSize = new Vector2(5.70f, 5.10f);
     [SerializeField, Min(0.1f)] private float stairsInteractionRadius = 1.1f;
 
     [Header("Стены и двери")]
