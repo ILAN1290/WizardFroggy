@@ -87,14 +87,16 @@ public class RoguelikeMerchant : MonoBehaviour
         }
     }
 
-    private void OnTriggerEnter2D(Collider2D other)
+    private void OnTriggerStay2D(Collider2D other)
     {
         if (!other.CompareTag("Player") || session == null)
             return;
 
-        // Entering the proximity radius opens the shop automatically.
-        // OnTriggerEnter (rather than Stay) prevents the shop from reopening
-        // immediately after the player closes it while still standing nearby.
+        bool pressed = InputManager.instance != null
+            ? InputManager.instance.InteractionInput
+            : UnityEngine.Input.GetKeyDown(KeyCode.E);
+        if (!pressed) return;
+
         session.MarkCurrentRoomCleared();
         session.OpenShop(this);
     }
