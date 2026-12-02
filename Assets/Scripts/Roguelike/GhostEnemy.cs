@@ -470,8 +470,9 @@ public class GhostEnemy : MonoBehaviour, IDamageable
         projectileBody.gravityScale = 0f;
 
         // Same dimensions, collider, glow, speed and comet trail as the blue bolts.
-        bolt.AddComponent<RoguelikeProjectile>().Initialize(
-            direction, 5.4f, projectileDamage, tint);
+        RoguelikeProjectile projectile = bolt.AddComponent<RoguelikeProjectile>();
+        projectile.Initialize(direction, 5.4f, projectileDamage, tint);
+        projectile.SetOriginalOwner(transform);
     }
 
     private GameObject CreateProjectile(string objectName, Vector2 position,
