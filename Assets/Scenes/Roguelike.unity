@@ -2840,7 +2840,7 @@ Tilemap:
       - {fileID: -1813057320, guid: 23eca46208a3f284ca419cd06566924f, type: 3}
       - {fileID: -1995450908, guid: 23eca46208a3f284ca419cd06566924f, type: 3}
       - {fileID: -542268665, guid: 23eca46208a3f284ca419cd06566924f, type: 3}
-      m_AnimationSpeed: 5
+      m_AnimationSpeed: 5.0000005
       m_AnimationTimeOffset: 0
       m_Flags: 0
   - first: {x: 3, y: -7, z: 0}
@@ -3064,7 +3064,7 @@ Tilemap:
       - {fileID: -1813057320, guid: 23eca46208a3f284ca419cd06566924f, type: 3}
       - {fileID: -1995450908, guid: 23eca46208a3f284ca419cd06566924f, type: 3}
       - {fileID: -542268665, guid: 23eca46208a3f284ca419cd06566924f, type: 3}
-      m_AnimationSpeed: 5
+      m_AnimationSpeed: 5.0000005
       m_AnimationTimeOffset: 0
       m_Flags: 0
   - first: {x: 8, y: -1, z: 0}
@@ -4029,9 +4029,7 @@ MonoBehaviour:
   rechargeTime: 1
   windSound: {fileID: 8300000, guid: 0e1efe8633053fa45983d2be66acab90, type: 3}
   tornadoVisual: {fileID: 512517767}
-  placeholderIfEmpty: 1
   visualSpin: 0
-  placeholderColor: {r: 0.7, g: 0.92, b: 1, a: 0.7}
   vortexDuration: 14
   vortexRadius: 10
   pullForce: 10000
@@ -4039,6 +4037,15 @@ MonoBehaviour:
   falloffPower: 0.75
   deadZone: 0.2
   vortexMoveSpeed: 2.5
+  tornadoSpriteSheetResourcePath: Tornado_SpriteSheet_4x2
+  tornadoSpriteSheetColumns: 4
+  tornadoSpriteSheetRows: 2
+  tornadoFramesPerSecond: 10
+  tornadoIntroDuration: 0.45
+  tornadoOutroDuration: 0.45
+  tornadoWorldSize: {x: 2.4, y: 3.2}
+  tornadoSortingLayer: Default
+  tornadoSortingOrder: 30
   waveSource: {fileID: 490827559}
   waveCount: 4
   waveTelegraph: 0.9
@@ -4230,9 +4237,9 @@ MonoBehaviour:
   chargeSound: {fileID: 8300000, guid: 7ce378debf80fb34fbe9ae1ff831625e, type: 3}
   animator: {fileID: 0}
   hasABC: 0
-  TEST_hp: 1
-  TEST_dmg: 1
-  TEST_mana: 1
+  TEST_hp: 0
+  TEST_dmg: 0
+  TEST_mana: 0
 --- !u!212 &602007403
 SpriteRenderer:
   serializedVersion: 3
@@ -6429,6 +6436,15 @@ MonoBehaviour:
   autoStart: 0
   additionalEffectsAnimator: {fileID: 897289141}
   driveRageAnimation: 1
+  adaptiveTacticsEnabled: 1
+  highSkillThreshold: 0.68
+  lowPlayerHealthThreshold: 0.3
+  lowBossHealthThreshold: 0.25
+  lowHealthPauseMultiplier: 1.3
+  highSkillPauseMultiplier: 0.78
+  lowHealthHeadCountMultiplier: 0.75
+  highSkillHeadCountMultiplier: 1.25
+  logAdaptiveDecisions: 1
   onWaveStart:
     m_PersistentCalls:
       m_Calls: []
@@ -8263,6 +8279,8 @@ MonoBehaviour:
   abcText: "\u0410\u0437\u0431\u0443\u043A\u0430"
   manaBar: {fileID: 1759380282}
   leafletSound: {fileID: 8300000, guid: f6d9ab08a358aca4b900d23907d27065, type: 3}
+  leafletSortingLayer: Default
+  leafletSortingOrder: 60
 --- !u!1 &1394360428
 GameObject:
   m_ObjectHideFlags: 0
@@ -18254,6 +18272,9 @@ MonoBehaviour:
   chestSprite: {fileID: 4123257111082171673, guid: fe39a879b8b42a4459b113be884d7e7d, type: 3}
   merchantSprite: {fileID: -916020748589196447, guid: c5ad31515b40a4849b0dbd0be87f63a7, type: 3}
   exitSprite: {fileID: 4273811144177823417, guid: 488853ddd913bd84991c77f99bb86541, type: 3}
+  trapSprite: {fileID: 0}
+  mushroomSprite: {fileID: -8804783980236045272, guid: b0f578d14ecafc14386ac662666ccd19, type: 3}
+  itemSprite: {fileID: 0}
   merchantMaxWorldSize: {x: 1.56, y: 2.1}
   merchantBlockerWorldSize: {x: 1, y: 1.56}
   merchantInteractionRadius: 1.7
@@ -18262,9 +18283,6 @@ MonoBehaviour:
   stairsMaxWorldSize: {x: 1.05, y: 2.775}
   stairsWidthMultiplier: 0.9
   stairsInteractionRadius: 1.1
-  trapSprite: {fileID: 0}
-  mushroomSprite: {fileID: -8804783980236045272, guid: b0f578d14ecafc14386ac662666ccd19, type: 3}
-  itemSprite: {fileID: 0}
   upperWallTileSprite: {fileID: 2056942473736830267, guid: ca1fe683d8872314481b6dbcd87cb1d1, type: 3}
   leftWallTileSprite: {fileID: 8925430282067451464, guid: ca1fe683d8872314481b6dbcd87cb1d1, type: 3}
   rightWallTileSprite: {fileID: -7920979180335983864, guid: ca1fe683d8872314481b6dbcd87cb1d1, type: 3}
