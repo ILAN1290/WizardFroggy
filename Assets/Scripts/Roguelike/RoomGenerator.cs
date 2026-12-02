@@ -29,12 +29,12 @@ public class RoomGenerator : MonoBehaviour
     [SerializeField] private Sprite itemSprite;
 
     [Header("Размеры объектов торговца и лестницы")]
-    [SerializeField] private Vector2 merchantMaxWorldSize = new Vector2(0.78f, 1.05f);
-    [SerializeField] private Vector2 merchantBlockerWorldSize = new Vector2(0.50f, 0.78f);
+    [SerializeField] private Vector2 merchantMaxWorldSize = new Vector2(1.56f, 2.10f);
+    [SerializeField] private Vector2 merchantBlockerWorldSize = new Vector2(1.00f, 1.56f);
     [SerializeField, Min(0.1f)] private float merchantInteractionRadius = 1.7f;
-    [SerializeField] private Vector2 merchantChestOffset = new Vector2(0.95f, 0f);
-    [SerializeField] private Vector2 merchantChestMaxWorldSize = new Vector2(0.55f, 0.35f);
-    [SerializeField] private Vector2 stairsMaxWorldSize = new Vector2(0.95f, 0.85f);
+    [SerializeField] private Vector2 merchantChestPositionAdjustment = Vector2.zero;
+    [SerializeField] private Vector2 merchantChestMaxWorldSize = new Vector2(1.10f, 0.70f);
+    [SerializeField] private Vector2 stairsMaxWorldSize = new Vector2(1.90f, 1.70f);
     [SerializeField, Min(0.1f)] private float stairsInteractionRadius = 1.1f;
 
     [Header("Стены и двери")]
@@ -280,6 +280,8 @@ public class RoomGenerator : MonoBehaviour
             BoxCollider2D blocker = merchant.AddComponent<BoxCollider2D>();
             blocker.isTrigger = false;
             blocker.size = GetLocalColliderSize(merchant.transform, merchantBlockerWorldSize);
+            if (merchantSprite != null)
+                blocker.offset = (Vector2)merchantSprite.bounds.center;
 
             CircleCollider2D trigger = merchant.AddComponent<CircleCollider2D>();
             trigger.isTrigger = true;
@@ -290,8 +292,7 @@ public class RoomGenerator : MonoBehaviour
             ApplyPlaceholder(merchant, merchantSprite, "ТОРГОВЕЦ", session);
 
             // Decorative only: no RoguelikeChest component and no opening trigger.
-            SpawnDecorativeMerchantChest(root, session,
-                layout.MerchantPosition + merchantChestOffset);
+            SpawnDecorativeMerchantChest(root, session, merchant);
         }
 
         if (layout.SpawnExit)
@@ -315,12 +316,30 @@ public class RoomGenerator : MonoBehaviour
     }
 
     private void SpawnDecorativeMerchantChest(
-        Transform root, RoguelikeSession session, Vector2 position)
+        Transform root, RoguelikeSession session, GameObject merchant)
     {
-        GameObject chest = CreateRect(root, "Декоративный сундук торговца", position,
+        if (merchant == null) return;
+
+        GameObject chest = CreateRect(root, "Декоративный сундук торговца",
+            merchant.transform.position,
             merchantChestMaxWorldSize, new Color(0.56f, 0.31f, 0.12f), 4, false);
         FitSpriteToWorldSize(chest.transform, chestSprite, merchantChestMaxWorldSize);
         ApplyPlaceholder(chest, chestSprite, "СУНДУК", session);
+
+        // Align rendered sprite bounds: no gap to the merchant and one shared bottom edge.
+        SpriteRenderer merchantRenderer = merchant.GetComponent<SpriteRenderer>();
+        SpriteRenderer chestRenderer = chest.GetComponent<SpriteRenderer>();
+        if (merchantRenderer != null && chestRenderer != null)
+        {
+            Bounds merchantBounds = merchantRenderer.bounds;
+            Bounds chestBounds = chestRenderer.bounds;
+            Vector3 alignment = new Vector3(
+                merchantBounds.max.x - chestBounds.min.x,
+                merchantBounds.min.y - chestBounds.min.y,
+                0f);
+            chest.transform.position += alignment +
+                (Vector3)merchantChestPositionAdjustment;
+        }
 
         chest.tag = "Wall";
         BoxCollider2D collider = chest.AddComponent<BoxCollider2D>();
@@ -328,6 +347,9 @@ public class RoomGenerator : MonoBehaviour
         collider.size = chestSprite != null
             ? (Vector2)chestSprite.bounds.size
             : Vector2.one;
+        collider.offset = chestSprite != null
+            ? (Vector2)chestSprite.bounds.center
+            : Vector2.zero;
     }
 
     private static void FitSpriteToWorldSize(
