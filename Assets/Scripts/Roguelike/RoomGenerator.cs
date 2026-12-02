@@ -34,7 +34,8 @@ public class RoomGenerator : MonoBehaviour
     [SerializeField, Min(0.1f)] private float merchantInteractionRadius = 1.7f;
     [SerializeField] private Vector2 merchantChestPositionAdjustment = Vector2.zero;
     [SerializeField] private Vector2 merchantChestMaxWorldSize = new Vector2(1.10f, 0.70f);
-    [SerializeField] private Vector2 stairsMaxWorldSize = new Vector2(2.10f, 5.55f);
+    [SerializeField] private Vector2 stairsMaxWorldSize = new Vector2(1.05f, 2.775f);
+    [SerializeField, Range(0.8f, 1f)] private float stairsWidthMultiplier = 0.9f;
     [SerializeField, Min(0.1f)] private float stairsInteractionRadius = 1.1f;
 
     [Header("Стены и двери")]
@@ -307,6 +308,9 @@ public class RoomGenerator : MonoBehaviour
         GameObject exit = CreateRect(root, "Лестница", position,
             stairsMaxWorldSize, new Color(0.32f, 0.78f, 0.64f), 4, false);
         FitSpriteToWorldSize(exit.transform, exitSprite, stairsMaxWorldSize);
+        Vector3 stairsScale = exit.transform.localScale;
+        stairsScale.x *= Mathf.Clamp(stairsWidthMultiplier, 0.8f, 1f);
+        exit.transform.localScale = stairsScale;
 
         CircleCollider2D trigger = exit.AddComponent<CircleCollider2D>();
         trigger.isTrigger = true;
