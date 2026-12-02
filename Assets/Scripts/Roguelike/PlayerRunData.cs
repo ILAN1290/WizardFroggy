@@ -86,6 +86,21 @@ public class PlayerRunData : MonoBehaviour
         PlayerPrefs.Save();
     }
 
+    /// <summary>
+    /// Clears temporary run loot while preserving permanent upgrades and floor progress.
+    /// </summary>
+    public void ResetRunLoot()
+    {
+        Mushrooms = 0;
+        PlayerPrefs.DeleteKey(MushroomsKey);
+
+        Inventory inventory = Inventory.Instance ?? Inventory.EnsureInstance();
+        if (inventory != null)
+            inventory.ClearAllItems();
+
+        PlayerPrefs.Save();
+    }
+
     public void RestoreRunData(int mushrooms, int highestFloor, bool roguelikeCompleted,
         int staffDamage, int manaConsumption, int manaRegeneration,
         int maximumHealth, int defense, float health, float mana)
