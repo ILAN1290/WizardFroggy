@@ -125,8 +125,8 @@ public static class RoguelikeDifficultyDirector
 
         // Hard bounds make the system adaptive without creating runaway spikes.
         float enemyCount = Mathf.Lerp(0.78f, 1.28f, challenge);
-        float enemyHealth = Mathf.Lerp(0.85f, 1.22f, challenge);
-        float enemyDamage = Mathf.Lerp(0.82f, 1.16f, challenge);
+        float enemyHealth = Mathf.Lerp(0.80f, 1.05f, challenge);
+        float enemyDamage = Mathf.Lerp(0.70f, 0.90f, challenge);
         float trapCount = Mathf.Lerp(0.75f, 1.20f, challenge);
         float itemDropChance = Mathf.Lerp(0.62f, 0.30f, challenge);
         float mushroomDrop = Mathf.Lerp(1.35f, 1f, challenge);
