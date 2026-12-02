@@ -76,13 +76,30 @@ public class Parry : MonoBehaviour
             return;
         }
 
-        RoguelikeProjectile ghostProjectile = other.GetComponent<RoguelikeProjectile>();
-        if (ghostProjectile != null)
-        {
-            Vector2 direction = (ghostProjectile.transform.position - transform.position).normalized;
-            ghostProjectile.Reflect(direction, reflectionForce);
-            ApplyParryReward();
-        }
+        TryReflectRoguelikeProjectile(other.GetComponent<RoguelikeProjectile>());
+    }
+
+    private void OnTriggerStay2D(Collider2D other)
+    {
+        if (!isActive || other == null) return;
+
+        // A projectile can enter just before the parry hitbox finishes expanding.
+        // Stay detection closes that timing gap without granting duplicate rewards.
+        TryReflectRoguelikeProjectile(other.GetComponent<RoguelikeProjectile>());
+    }
+
+    public bool TryReflectRoguelikeProjectile(RoguelikeProjectile projectile)
+    {
+        if (!isActive || projectile == null || projectile.IsReflected)
+            return false;
+
+        Vector2 direction = (Vector2)projectile.transform.position -
+            (Vector2)transform.position;
+        if (!projectile.TryReflectFromParry(direction, reflectionForce))
+            return false;
+
+        ApplyParryReward();
+        return true;
     }
 
     private void ApplyParryReward()
