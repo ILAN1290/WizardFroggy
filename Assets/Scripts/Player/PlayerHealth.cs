@@ -88,7 +88,8 @@ public class PlayerHealth : MonoBehaviour
     }
     public void TakeDamage(float damage)
     {
-        if (deathHandled || (effects != null && effects.IsInvincible)) return;
+        if (deathHandled || (playerController != null && playerController.isInvincible) ||
+            (effects != null && effects.IsInvincible)) return;
 
         float damageReduction = PlayerRunData.EnsureInstance().DamageReduction;
         float finalDamage = Mathf.Max(0f, damage * (1f - damageReduction));
@@ -100,7 +101,8 @@ public class PlayerHealth : MonoBehaviour
 
     public void StartBurning(float burnDamage, float duration, string color)
     {
-        if (effects != null && effects.IsInvincible) return;
+        if ((playerController != null && playerController.isInvincible) ||
+            (effects != null && effects.IsInvincible)) return;
         if (burnCoroutine != null)
         {
             StopCoroutine(burnCoroutine); // ���� �������� ��� �����, ���������� ������
