@@ -528,6 +528,11 @@ public class RoguelikeSession : MonoBehaviour
 
         if (enemiesRemaining == 0 && currentRoom != null)
         {
+            // Hostile bolts are owned by the room, not by the ghost that fired them.
+            // Remove them immediately when the last enemy dies so they cannot
+            // keep hitting the player after the room has been cleared.
+            ClearChildren(projectilesRoot);
+            ClearChildren(effectsRoot);
             MarkCurrentRoomCleared();
             ShowHint(currentRoom.IsExit
                 ? "Последняя комната зачищена. Выход открыт!"
@@ -942,6 +947,7 @@ public class RoguelikeSession : MonoBehaviour
         if (inLobby) return false;
 
         deathScreenShown = true;
+        PlayerRunData.EnsureInstance().ResetRunLoot();
         shopOpen = false;
         activeMerchant = null;
 
