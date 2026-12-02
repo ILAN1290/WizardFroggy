@@ -73,7 +73,15 @@ public class PauseMenu : MonoBehaviour
     {
         Time.timeScale = 1f;
         AudioListener.pause = false;
-        PlayerPrefs.DeleteAll();
+        if (SceneManager.GetActiveScene().name == "Roguelike")
+        {
+            // Keep permanent roguelike progress; reset only temporary run loot.
+            PlayerRunData.EnsureInstance().ResetRunLoot();
+        }
+        else
+        {
+            PlayerPrefs.DeleteAll();
+        }
         SceneManager.LoadScene(LOAD_SCENE);
 
     }
