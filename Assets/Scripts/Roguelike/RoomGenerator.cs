@@ -34,7 +34,7 @@ public class RoomGenerator : MonoBehaviour
     [SerializeField, Min(0.1f)] private float merchantInteractionRadius = 1.7f;
     [SerializeField] private Vector2 merchantChestPositionAdjustment = Vector2.zero;
     [SerializeField] private Vector2 merchantChestMaxWorldSize = new Vector2(1.10f, 0.70f);
-    [SerializeField] private Vector2 stairsMaxWorldSize = new Vector2(1.90f, 1.70f);
+    [SerializeField] private Vector2 stairsMaxWorldSize = new Vector2(2.10f, 5.55f);
     [SerializeField, Min(0.1f)] private float stairsInteractionRadius = 1.1f;
 
     [Header("Стены и двери")]
