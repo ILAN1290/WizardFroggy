@@ -33,10 +33,10 @@ public class GhostEnemy : MonoBehaviour, IDamageable
         session = owner;
         melee = isMelee;
         miniBoss = isMiniBoss;
-        float baseHealth = isMiniBoss ? 125f + floor * 25f : 22f + floor * 8f;
-        float baseDamage = isMiniBoss ? 16f + floor * 3f : 8f + floor * 2.5f;
-        health = baseHealth * Mathf.Clamp(healthMultiplier, 0.75f, 1.3f);
-        damage = baseDamage * Mathf.Clamp(damageMultiplier, 0.75f, 1.25f);
+        float baseHealth = (isMiniBoss ? 125f + floor * 25f : 22f + floor * 8f) * 0.82f;
+        float baseDamage = (isMiniBoss ? 16f + floor * 3f : 8f + floor * 2.5f) * 0.70f;
+        health = baseHealth * Mathf.Clamp(healthMultiplier, 0.75f, 1.1f);
+        damage = baseDamage * Mathf.Clamp(damageMultiplier, 0.65f, 0.95f);
         attackSprites = attackAnimationSprites != null
             ? (Sprite[])attackAnimationSprites.Clone()
             : new Sprite[0];
@@ -55,10 +55,10 @@ public class GhostEnemy : MonoBehaviour, IDamageable
         if (ai == null) ai = gameObject.AddComponent<GhostAI>();
         ai.Initialize(player, melee, miniBoss);
 
-        nextRadialShotTime = Time.time + 2.5f;
+        nextRadialShotTime = Time.time + 6f;
         // Independent timers keep attacks from synchronizing between enemies.
-        nextMeleeSuperTime = Time.time + Random.Range(8f, 12f);
-        nextMiniBossSpecialTime = Time.time + Random.Range(5f, 7f);
+        nextMeleeSuperTime = Time.time + Random.Range(13f, 16f);
+        nextMiniBossSpecialTime = Time.time + Random.Range(12f, 15f);
         nextGhostVoiceTime = Time.time + Random.Range(5f, 13f);
     }
 
@@ -122,7 +122,7 @@ public class GhostEnemy : MonoBehaviour, IDamageable
 
         if (miniBoss && Time.time >= nextRadialShotTime)
         {
-            nextRadialShotTime = Time.time + 4.5f;
+            nextRadialShotTime = Time.time + 8f;
             if (session != null) session.PlayGhostAttackSound(false);
             ShootRadialBurst();
         }
@@ -134,8 +134,8 @@ public class GhostEnemy : MonoBehaviour, IDamageable
         {
             Vector2 dashDirection = ai.DirectionToPlayer;
             // Each ghost keeps its own timer; average interval remains ten seconds.
-            nextMeleeSuperTime = Time.time + Random.Range(8f, 12f);
-            nextAttackTime = Mathf.Max(nextAttackTime, Time.time + 2.6f);
+            nextMeleeSuperTime = Time.time + Random.Range(13f, 16f);
+            nextAttackTime = Mathf.Max(nextAttackTime, Time.time + 3.4f);
             StartCoroutine(PerformMeleeDash(dashDirection));
             return;
         }
@@ -149,8 +149,8 @@ public class GhostEnemy : MonoBehaviour, IDamageable
             // Specials have their own cooldown and do not depend on normal
             // attack count, which is especially important because the boss
             // is also configured as a melee enemy.
-            nextMiniBossSpecialTime = Time.time + Random.Range(7f, 9f);
-            nextAttackTime = Time.time + 3.2f;
+            nextMiniBossSpecialTime = Time.time + Random.Range(12f, 15f);
+            nextAttackTime = Time.time + 4.2f;
 
             // Slam when the player is near; use the spiral volley at range.
             if (ai.DistanceToPlayer <= 2.65f)
@@ -160,7 +160,7 @@ public class GhostEnemy : MonoBehaviour, IDamageable
             else
             {
                 if (session != null) session.PlayGhostAttackSound(false);
-                StartCoroutine(PerformSpiralAttack(direction, 36, 13f, 0.05f));
+                StartCoroutine(PerformSpiralAttack(direction, 18, 20f, 0.075f));
             }
             return;
         }
@@ -169,7 +169,7 @@ public class GhostEnemy : MonoBehaviour, IDamageable
         // at a distance and melee strikes when the player closes in.
         if (miniBoss && ai.DistanceToPlayer > 2.65f)
         {
-            nextAttackTime = Time.time + 1.8f;
+            nextAttackTime = Time.time + 2.6f;
             if (session != null) session.PlayGhostAttackSound(false);
             StartCoroutine(PlayAttackAnimation(direction));
             Shoot(direction);
@@ -178,7 +178,7 @@ public class GhostEnemy : MonoBehaviour, IDamageable
 
         if (melee)
         {
-            nextAttackTime = Time.time + 1.15f;
+            nextAttackTime = Time.time + 1.7f;
             if (session != null) session.PlayGhostAttackSound(true);
             StartCoroutine(PlayAttackAnimation(direction));
             if (playerHealth != null) playerHealth.TakeDamage(damage);
@@ -188,16 +188,16 @@ public class GhostEnemy : MonoBehaviour, IDamageable
             if (!miniBoss)
                 attacksSinceSuper++;
 
-            if (!miniBoss && attacksSinceSuper >= 4)
+            if (!miniBoss && attacksSinceSuper >= 5)
             {
                 attacksSinceSuper = 0;
-                nextAttackTime = Time.time + 2.7f;
+                nextAttackTime = Time.time + 3.5f;
                 if (session != null) session.PlayGhostAttackSound(false);
                 StartCoroutine(PerformSpiralAttack(direction));
                 return;
             }
 
-            nextAttackTime = Time.time + 1.8f;
+            nextAttackTime = Time.time + 2.6f;
             if (session != null) session.PlayGhostAttackSound(false);
             StartCoroutine(PlayAttackAnimation(direction));
             Shoot(direction);
@@ -244,7 +244,7 @@ public class GhostEnemy : MonoBehaviour, IDamageable
     }
 
     private IEnumerator PerformSpiralAttack(Vector2 initialDirection,
-        int projectileCount = 24, float angleStep = 22f, float shotInterval = 0.045f)
+        int projectileCount = 14, float angleStep = 25f, float shotInterval = 0.075f)
     {
         superAttackInProgress = true;
         ai.SetMovementSuspended(true);
@@ -346,7 +346,7 @@ public class GhostEnemy : MonoBehaviour, IDamageable
             if (!damagedPlayer && playerHealth != null && player != null &&
                 Vector2.Distance(nextPosition, player.position) <= radius + 0.65f)
             {
-                playerHealth.TakeDamage(damage * 1.5f);
+                playerHealth.TakeDamage(damage * 1.15f);
                 damagedPlayer = true;
             }
         }
@@ -426,7 +426,7 @@ public class GhostEnemy : MonoBehaviour, IDamageable
         yield return new WaitForSeconds(0.42f);
         if (!defeated && session != null)
             session.TriggerMiniBossGroundSlam(
-                transform.position, damage * 0.45f);
+                transform.position, damage * 0.35f);
 
         yield return new WaitForSeconds(0.35f);
         ai.SetMovementSuspended(false);
@@ -435,7 +435,7 @@ public class GhostEnemy : MonoBehaviour, IDamageable
 
     private void ShootRadialBurst()
     {
-        const int projectileCount = 24;
+        const int projectileCount = 12;
         Color redTint = new Color(1f, 0.22f, 0.27f, 1f);
 
         for (int i = 0; i < projectileCount; i++)
@@ -443,7 +443,7 @@ public class GhostEnemy : MonoBehaviour, IDamageable
             float angle = i * (360f / projectileCount);
             Vector2 direction = new Vector2(Mathf.Cos(angle * Mathf.Deg2Rad),
                 Mathf.Sin(angle * Mathf.Deg2Rad));
-            Shoot(direction, redTint, damage * 0.65f);
+            Shoot(direction, redTint, damage * 0.50f);
         }
     }
 
