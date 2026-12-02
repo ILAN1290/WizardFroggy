@@ -18259,7 +18259,8 @@ MonoBehaviour:
   merchantInteractionRadius: 1.7
   merchantChestPositionAdjustment: {x: 0, y: 0}
   merchantChestMaxWorldSize: {x: 1.1, y: 0.7}
-  stairsMaxWorldSize: {x: 2.1, y: 5.55}
+  stairsMaxWorldSize: {x: 1.05, y: 2.775}
+  stairsWidthMultiplier: 0.9
   stairsInteractionRadius: 1.1
   trapSprite: {fileID: 0}
   mushroomSprite: {fileID: -8804783980236045272, guid: b0f578d14ecafc14386ac662666ccd19, type: 3}
