@@ -7,8 +7,8 @@ public class RoguelikeTrap : MonoBehaviour
     private void OnTriggerStay2D(Collider2D other)
     {
         if (!other.CompareTag("Player") || Time.time < nextDamageTime) return;
-        nextDamageTime = Time.time + 1f;
+        nextDamageTime = Time.time + 1.2f;
         PlayerHealth health = other.GetComponent<PlayerHealth>();
-        if (health != null) health.TakeDamage(7f);
+        if (health != null) health.TakeDamage(5f);
     }
 }
