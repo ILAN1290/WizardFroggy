@@ -55,6 +55,9 @@ public class GhostEnemy : MonoBehaviour, IDamageable
         if (ai == null) ai = gameObject.AddComponent<GhostAI>();
         ai.Initialize(player, melee, miniBoss);
 
+        // Stagger the first attacks so a newly entered room does not receive
+        // one synchronized volley from every ranged ghost.
+        nextAttackTime = Time.time + Random.Range(0.8f, 2.0f);
         nextRadialShotTime = Time.time + 6f;
         // Independent timers keep attacks from synchronizing between enemies.
         nextMeleeSuperTime = Time.time + Random.Range(13f, 16f);
@@ -123,8 +126,11 @@ public class GhostEnemy : MonoBehaviour, IDamageable
         if (miniBoss && Time.time >= nextRadialShotTime)
         {
             nextRadialShotTime = Time.time + 8f;
+            nextAttackTime = Mathf.Max(nextAttackTime, Time.time + 1.25f);
+            nextMeleeSuperTime = Mathf.Max(nextMeleeSuperTime, Time.time + 1.25f);
             if (session != null) session.PlayGhostAttackSound(false);
             ShootRadialBurst();
+            return;
         }
 
         // The dash cooldown is checked before the regular attack gate.
