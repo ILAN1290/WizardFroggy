@@ -15,7 +15,15 @@ public class DeathButtonsFunctions : MonoBehaviour
     public void BackToMainMenu()
     {
         Time.timeScale = 1f;
-        PlayerPrefs.DeleteAll();
+        if (SceneManager.GetActiveScene().name == "Roguelike")
+        {
+            // Roguelike keeps permanent upgrades; only mushrooms and carried items are run loot.
+            PlayerRunData.EnsureInstance().ResetRunLoot();
+        }
+        else
+        {
+            PlayerPrefs.DeleteAll();
+        }
         SceneManager.LoadScene("Intro");
     }
 }
