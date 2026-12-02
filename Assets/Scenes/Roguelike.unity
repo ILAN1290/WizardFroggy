@@ -18254,12 +18254,12 @@ MonoBehaviour:
   chestSprite: {fileID: 4123257111082171673, guid: fe39a879b8b42a4459b113be884d7e7d, type: 3}
   merchantSprite: {fileID: 0}
   exitSprite: {fileID: 0}
-  merchantMaxWorldSize: {x: 0.78, y: 1.05}
-  merchantBlockerWorldSize: {x: 0.5, y: 0.78}
+  merchantMaxWorldSize: {x: 1.56, y: 2.1}
+  merchantBlockerWorldSize: {x: 1, y: 1.56}
   merchantInteractionRadius: 1.7
-  merchantChestOffset: {x: 0.95, y: 0}
-  merchantChestMaxWorldSize: {x: 0.55, y: 0.35}
-  stairsMaxWorldSize: {x: 0.95, y: 0.85}
+  merchantChestPositionAdjustment: {x: 0, y: 0}
+  merchantChestMaxWorldSize: {x: 1.1, y: 0.7}
+  stairsMaxWorldSize: {x: 1.9, y: 1.7}
   stairsInteractionRadius: 1.1
   trapSprite: {fileID: 0}
   mushroomSprite: {fileID: -8804783980236045272, guid: b0f578d14ecafc14386ac662666ccd19, type: 3}
