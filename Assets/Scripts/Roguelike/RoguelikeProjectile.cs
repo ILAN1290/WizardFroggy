@@ -16,8 +16,16 @@ public class RoguelikeProjectile : MonoBehaviour
     private Rigidbody2D body;
     private bool initialized;
     private bool reflected;
+    private Transform originalOwner;
     private bool towerOwned;
     private float towerSplashRadius;
+
+    public bool IsReflected => reflected;
+
+    public void SetOriginalOwner(Transform owner)
+    {
+        originalOwner = owner;
+    }
 
     public void Initialize(Vector2 targetDirection, float projectileSpeed, float projectileDamage)
     {
@@ -93,10 +101,29 @@ public class RoguelikeProjectile : MonoBehaviour
     /// <summary>
     /// Turns an incoming ghost bolt back toward the ghost it came from.
     /// </summary>
+    public bool TryReflectFromParry(Vector2 fallbackDirection, float force)
+    {
+        if (!initialized || reflected)
+            return false;
+
+        Reflect(fallbackDirection, force);
+        return reflected;
+    }
+
     public void Reflect(Vector2 reflectDirection, float force)
     {
         if (!initialized || reflected)
             return;
+
+        // Return the bolt toward the ghost that fired it whenever that ghost
+        // is still alive. Otherwise use the direction away from the parry.
+        if (originalOwner != null)
+        {
+            Vector2 towardOwner = (Vector2)originalOwner.position -
+                (Vector2)transform.position;
+            if (towardOwner.sqrMagnitude > 0.0001f)
+                reflectDirection = towardOwner;
+        }
 
         if (reflectDirection.sqrMagnitude <= 0.0001f)
             reflectDirection = Vector2.up;
@@ -226,8 +253,7 @@ public class RoguelikeProjectile : MonoBehaviour
         Parry parryHitbox = other.GetComponent<Parry>();
         if (parryHitbox != null)
         {
-            if (parryHitbox.IsActive)
-                Reflect((Vector2)transform.position - (Vector2)parryHitbox.transform.position, 1000f);
+            parryHitbox.TryReflectRoguelikeProjectile(this);
             return;
         }
 
@@ -239,7 +265,7 @@ public class RoguelikeProjectile : MonoBehaviour
             Parry activeParry = playerController.GetComponentInChildren<Parry>(true);
             if (activeParry != null && activeParry.IsActive)
             {
-                Reflect((Vector2)transform.position - (Vector2)activeParry.transform.position, 1000f);
+                activeParry.TryReflectRoguelikeProjectile(this);
                 return;
             }
         }
