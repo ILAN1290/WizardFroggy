@@ -28,6 +28,15 @@ public class RoomGenerator : MonoBehaviour
     [SerializeField] private Sprite mushroomSprite;
     [SerializeField] private Sprite itemSprite;
 
+    [Header("Размеры объектов торговца и лестницы")]
+    [SerializeField] private Vector2 merchantMaxWorldSize = new Vector2(0.78f, 1.05f);
+    [SerializeField] private Vector2 merchantBlockerWorldSize = new Vector2(0.50f, 0.78f);
+    [SerializeField, Min(0.1f)] private float merchantInteractionRadius = 1.7f;
+    [SerializeField] private Vector2 merchantChestOffset = new Vector2(0.95f, 0f);
+    [SerializeField] private Vector2 merchantChestMaxWorldSize = new Vector2(0.55f, 0.35f);
+    [SerializeField] private Vector2 stairsMaxWorldSize = new Vector2(0.95f, 0.85f);
+    [SerializeField, Min(0.1f)] private float stairsInteractionRadius = 1.1f;
+
     [Header("Стены и двери")]
     [SerializeField] private Sprite upperWallTileSprite;
     [SerializeField] private Sprite leftWallTileSprite;
@@ -263,13 +272,26 @@ public class RoomGenerator : MonoBehaviour
         if (layout.SpawnMerchant)
         {
             GameObject merchant = CreateRect(root, "Торговец", layout.MerchantPosition,
-                new Vector2(1.1f, 1.5f), new Color(0.55f, 0.38f, 0.72f), 4, false);
+                merchantMaxWorldSize, new Color(0.55f, 0.38f, 0.72f), 4, false);
+            FitSpriteToWorldSize(merchant.transform, merchantSprite, merchantMaxWorldSize);
+
+            // The body blocks movement; a second collider is a proximity trigger.
+            merchant.tag = "Wall";
+            BoxCollider2D blocker = merchant.AddComponent<BoxCollider2D>();
+            blocker.isTrigger = false;
+            blocker.size = GetLocalColliderSize(merchant.transform, merchantBlockerWorldSize);
+
             CircleCollider2D trigger = merchant.AddComponent<CircleCollider2D>();
             trigger.isTrigger = true;
-            trigger.radius = 1.8f;
+            trigger.radius = GetLocalTriggerRadius(merchant.transform, merchantInteractionRadius);
+
             merchant.AddComponent<RoguelikeMerchant>().Initialize(
                 session, session.MerchantTextures, MushroomSprite);
             ApplyPlaceholder(merchant, merchantSprite, "ТОРГОВЕЦ", session);
+
+            // Decorative only: no RoguelikeChest component and no opening trigger.
+            SpawnDecorativeMerchantChest(root, session,
+                layout.MerchantPosition + merchantChestOffset);
         }
 
         if (layout.SpawnExit)
@@ -281,13 +303,70 @@ public class RoomGenerator : MonoBehaviour
 
     private void SpawnExit(Transform root, RoguelikeSession session, Vector2 position)
     {
-        GameObject exit = CreateRect(root, "Выход", position,
-            new Vector2(1.8f, 2.1f), new Color(0.32f, 0.78f, 0.64f), 4, false);
+        GameObject exit = CreateRect(root, "Лестница", position,
+            stairsMaxWorldSize, new Color(0.32f, 0.78f, 0.64f), 4, false);
+        FitSpriteToWorldSize(exit.transform, exitSprite, stairsMaxWorldSize);
+
         CircleCollider2D trigger = exit.AddComponent<CircleCollider2D>();
         trigger.isTrigger = true;
-        trigger.radius = 1.1f;
+        trigger.radius = GetLocalTriggerRadius(exit.transform, stairsInteractionRadius);
         exit.AddComponent<RoguelikeExit>().Initialize(session);
-        ApplyPlaceholder(exit, exitSprite, "ВЫХОД", session);
+        ApplyPlaceholder(exit, exitSprite, "ЛЕСТНИЦА", session);
+    }
+
+    private void SpawnDecorativeMerchantChest(
+        Transform root, RoguelikeSession session, Vector2 position)
+    {
+        GameObject chest = CreateRect(root, "Декоративный сундук торговца", position,
+            merchantChestMaxWorldSize, new Color(0.56f, 0.31f, 0.12f), 4, false);
+        FitSpriteToWorldSize(chest.transform, chestSprite, merchantChestMaxWorldSize);
+        ApplyPlaceholder(chest, chestSprite, "СУНДУК", session);
+
+        chest.tag = "Wall";
+        BoxCollider2D collider = chest.AddComponent<BoxCollider2D>();
+        collider.isTrigger = false;
+        collider.size = chestSprite != null
+            ? (Vector2)chestSprite.bounds.size
+            : Vector2.one;
+    }
+
+    private static void FitSpriteToWorldSize(
+        Transform target, Sprite sprite, Vector2 maximumWorldSize)
+    {
+        if (target == null) return;
+
+        if (sprite == null)
+        {
+            target.localScale = new Vector3(
+                Mathf.Max(0.01f, maximumWorldSize.x),
+                Mathf.Max(0.01f, maximumWorldSize.y), 1f);
+            return;
+        }
+
+        Vector2 spriteSize = sprite.bounds.size;
+        if (spriteSize.x <= 0.001f || spriteSize.y <= 0.001f)
+            return;
+
+        // Uniform scaling preserves the original sprite aspect ratio.
+        float scale = Mathf.Min(
+            maximumWorldSize.x / spriteSize.x,
+            maximumWorldSize.y / spriteSize.y);
+        target.localScale = Vector3.one * Mathf.Max(0.001f, scale);
+    }
+
+    private static Vector2 GetLocalColliderSize(Transform target, Vector2 worldSize)
+    {
+        Vector3 scale = target != null ? target.lossyScale : Vector3.one;
+        return new Vector2(
+            worldSize.x / Mathf.Max(0.001f, Mathf.Abs(scale.x)),
+            worldSize.y / Mathf.Max(0.001f, Mathf.Abs(scale.y)));
+    }
+
+    private static float GetLocalTriggerRadius(Transform target, float worldRadius)
+    {
+        Vector3 scale = target != null ? target.lossyScale : Vector3.one;
+        float minimumScale = Mathf.Min(Mathf.Abs(scale.x), Mathf.Abs(scale.y));
+        return worldRadius / Mathf.Max(0.001f, minimumScale);
     }
 
     private void CreateRoomBoundaries(Transform root, RoguelikeSession session,
