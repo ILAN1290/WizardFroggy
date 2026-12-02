@@ -42,6 +42,22 @@ public class Inventory : MonoBehaviour
         DontDestroyOnLoad(gameObject);
     }
 
+    public void ClearAllItems()
+    {
+        if (slots == null)
+            slots = new List<ItemStack>();
+
+        for (int i = 0; i < slots.Count; i++)
+        {
+            if (slots[i] == null)
+                slots[i] = new ItemStack();
+            else
+                slots[i].Clear();
+        }
+
+        OnChanged?.Invoke();
+    }
+
     public void Init(int size)
     {
         if (slots == null) slots = new List<ItemStack>();
