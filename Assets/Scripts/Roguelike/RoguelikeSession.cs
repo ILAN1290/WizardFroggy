@@ -251,8 +251,8 @@ public class RoguelikeSession : MonoBehaviour
         activeRoomDecision = decision;
 
         float enemyCount = SelectMultiplier(decision.Actions[0], 0.80f, 1f, 1.22f);
-        float enemyHealth = SelectMultiplier(decision.Actions[1], 0.85f, 1f, 1.18f);
-        float enemyDamage = SelectMultiplier(decision.Actions[2], 0.82f, 1f, 1.18f);
+        float enemyHealth = SelectMultiplier(decision.Actions[1], 0.80f, 0.90f, 1.05f);
+        float enemyDamage = SelectMultiplier(decision.Actions[2], 0.65f, 0.80f, 0.90f);
         float trapCount = SelectMultiplier(decision.Actions[3], 0.75f, 1f, 1.22f);
         float itemDropChance = SelectMultiplier(decision.Actions[4], 0.30f, 0.45f, 0.60f);
         float mushroomDrop = SelectMultiplier(decision.Actions[5], 0.95f, 1.15f, 1.35f);
@@ -729,6 +729,11 @@ public class RoguelikeSession : MonoBehaviour
 
         if (enemiesRemaining == 0 && currentRoom != null)
         {
+            // Hostile bolts are owned by the room, not by the ghost that fired them.
+            // Remove them immediately when the last enemy dies so they cannot
+            // keep hitting the player after the room has been cleared.
+            ClearChildren(projectilesRoot);
+            ClearChildren(effectsRoot);
             MarkCurrentRoomCleared();
             CompleteActiveRoom(true);
             ShowHint(currentRoom.IsExit
@@ -1258,6 +1263,7 @@ public class RoguelikeSession : MonoBehaviour
         if (inLobby) return false;
 
         deathScreenShown = true;
+        PlayerRunData.EnsureInstance().ResetRunLoot();
         CompleteActiveRoom(false);
         shopOpen = false;
         activeMerchant = null;
