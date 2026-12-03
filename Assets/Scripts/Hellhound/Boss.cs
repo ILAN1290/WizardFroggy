@@ -11,7 +11,7 @@ public class Boss : MonoBehaviour
     public static Boss Instance;
 
     [Header("Здоровье")]
-    [SerializeField] private float maxHealth = 100f;
+    [SerializeField] private float maxHealth = 1000f;
     [SerializeField] private AudioClip damageSound;
     [SerializeField] private GameManager gameManager;
     [SerializeField] private Animator mopsAnimator;
