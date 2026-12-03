@@ -286,7 +286,8 @@ public class RoomGenerator : MonoBehaviour
 
             CircleCollider2D trigger = merchant.AddComponent<CircleCollider2D>();
             trigger.isTrigger = true;
-            trigger.radius = GetLocalTriggerRadius(merchant.transform, merchantInteractionRadius);
+            trigger.radius = GetLocalTriggerRadius(merchant.transform,
+                Mathf.Max(2.0f, merchantInteractionRadius * 1.8f));
 
             merchant.AddComponent<RoguelikeMerchant>().Initialize(
                 session, session.MerchantTextures, MushroomSprite);
