@@ -788,7 +788,6 @@ public class PlayerController : MonoBehaviour
 
     private Rect GetSpellSlotRect(int index, bool enlarged)
     {
-        const float baseSize = 58f;
         float size = enlarged ? 105f : 87f;
         float x = spellSelectorAnchorScreenPosition.x;
         float y = Screen.height - spellSelectorAnchorScreenPosition.y;
