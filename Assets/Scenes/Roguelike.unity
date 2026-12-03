@@ -4226,16 +4226,22 @@ MonoBehaviour:
   canBeInvincible: 1
   projectileCooldown: 0.3
   projectilePrefab: {fileID: 8426352386332945753, guid: dbcf5b622d9278c4c9fc911298cc6a97, type: 3}
+  spellSlotBackgroundSprite: {fileID: -8510727349376626655, guid: 1824e559e4ec0e54d8934695c69ad123, type: 3}
   spellNormalFrame: {fileID: 7726833136591691117, guid: d0192fd186c7fe349abaf6c8f24568d5, type: 3}
   spellSelectedFrame: {fileID: -1914509563093127664, guid: bd6f12082e163294198f25b16c0ad74a, type: 3}
   meteorSpellIcon: {fileID: 3972488667177137343, guid: fc7a331f097948f4fafabdbc3eea029b, type: 3}
   flameSpellIcon: {fileID: 21300000, guid: 912471bed4eee254baf38073145729ba, type: 3}
   meteorProjectileSprite: {fileID: 3972488667177137343, guid: fc7a331f097948f4fafabdbc3eea029b, type: 3}
   flameEffectSprite: {fileID: 21300000, guid: 912471bed4eee254baf38073145729ba, type: 3}
+  flameFloorTile: {fileID: 11400000, guid: 57d2116c91a40d74387409c8eb730a30, type: 2}
   meteorManaCostMultiplier: 2.3
   meteorDamageMultiplier: 0.62
-  flameRange: 1.55
-  flameWidth: 0.78
+  meteorFallHeight: 6
+  meteorFallDuration: 0.55
+  meteorImpactRadius: 0.85
+  meteorFireDuration: 0.8
+  flameLengthTiles: 3
+  flameMaxWidthTiles: 5
   flameDamagePerSecond: 18
   flameManaPerSecond: 24
   flameDamageInterval: 0.14
