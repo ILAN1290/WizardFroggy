@@ -186,8 +186,7 @@ public class GhostEnemy : MonoBehaviour, IDamageable
         {
             nextAttackTime = Time.time + 1.7f;
             if (session != null) session.PlayGhostAttackSound(true);
-            StartCoroutine(PlayAttackAnimation(direction));
-            if (playerHealth != null) playerHealth.TakeDamage(damage);
+            StartCoroutine(PerformMeleeStrike(direction));
         }
         else
         {
@@ -272,6 +271,33 @@ public class GhostEnemy : MonoBehaviour, IDamageable
         superAttackInProgress = false;
     }
 
+    private IEnumerator PerformMeleeStrike(Vector2 direction)
+    {
+        superAttackInProgress = true;
+        if (ai != null) ai.SetMovementSuspended(true);
+        StartCoroutine(PlayAttackAnimation(direction));
+
+        // Telegraph the swing, then deal damage only if its visible range reaches
+        // the frog's compact hurtbox.
+        yield return new WaitForSeconds(0.20f);
+        if (!defeated && player != null && playerHealth != null)
+        {
+            Vector2 attackCentre = (Vector2)transform.position +
+                direction.normalized * 0.62f;
+            PlayerController playerController = player.GetComponent<PlayerController>();
+            Collider2D hurtbox = playerController != null
+                ? playerController.HurtboxCollider : player.GetComponent<Collider2D>();
+            Vector2 closest = hurtbox != null
+                ? hurtbox.ClosestPoint(attackCentre) : (Vector2)player.position;
+            if (Vector2.Distance(closest, attackCentre) <= 0.42f)
+                playerHealth.TakeDamage(damage);
+        }
+
+        yield return new WaitForSeconds(0.12f);
+        if (ai != null) ai.SetMovementSuspended(false);
+        superAttackInProgress = false;
+    }
+
     private IEnumerator PerformMeleeDash(Vector2 direction)
     {
         superAttackInProgress = true;
@@ -349,8 +375,15 @@ public class GhostEnemy : MonoBehaviour, IDamageable
 
             travelled += step;
 
-            if (!damagedPlayer && playerHealth != null && player != null &&
-                Vector2.Distance(nextPosition, player.position) <= radius + 0.65f)
+            PlayerController playerController = player != null
+                ? player.GetComponent<PlayerController>() : null;
+            Collider2D hurtbox = playerController != null
+                ? playerController.HurtboxCollider
+                : (player != null ? player.GetComponent<Collider2D>() : null);
+            bool actualContact = hurtbox != null &&
+                Vector2.Distance(hurtbox.ClosestPoint(nextPosition), nextPosition) <=
+                    radius + 0.025f;
+            if (!damagedPlayer && playerHealth != null && actualContact)
             {
                 playerHealth.TakeDamage(damage * 1.15f);
                 damagedPlayer = true;
