@@ -617,7 +617,7 @@ public class PlayerController : MonoBehaviour
             root.transform,
             2,
             out poolGridRoot);
-        if (poolMap != null && flameFloorTile != null)
+        if (poolMap != null && poolGridRoot != null && flameFloorTile != null)
             PaintMeteorFirePool(poolMap, ground, 1.15f);
 
         for (int i = 0; i < 12; i++)
