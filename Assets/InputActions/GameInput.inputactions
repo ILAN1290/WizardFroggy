@@ -58,6 +58,15 @@
                     "processors": "",
                     "interactions": "",
                     "initialStateCheck": false
+                },
+                {
+                    "name": "SpellSelector",
+                    "type": "Button",
+                    "id": "4fba4b5c-17ea-4a56-92c7-829e1d3895cc",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
                 }
             ],
             "bindings": [
@@ -185,7 +194,7 @@
                 {
                     "name": "",
                     "id": "89a4035b-aff2-46ff-b868-31fae71cc935",
-                    "path": "<Keyboard>/o",
+                    "path": "<Mouse>/leftButton",
                     "interactions": "",
                     "processors": "",
                     "groups": "Keyboard",
@@ -218,7 +227,7 @@
                 {
                     "name": "",
                     "id": "fcee72a4-76cd-44b7-a544-1a4b12d81b49",
-                    "path": "<Keyboard>/l",
+                    "path": "<Mouse>/rightButton",
                     "interactions": "",
                     "processors": "",
                     "groups": "Keyboard",
@@ -273,7 +282,7 @@
                 {
                     "name": "",
                     "id": "8bdf0ec0-6662-4e83-8ef2-7d0f108263ad",
-                    "path": "<Keyboard>/k",
+                    "path": "<Keyboard>/e",
                     "interactions": "",
                     "processors": "",
                     "groups": "",
@@ -289,6 +298,17 @@
                     "processors": "",
                     "groups": "",
                     "action": "Invincibility",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "67f6f7fa-66d9-4ad7-9467-49b3f1555d24",
+                    "path": "<Keyboard>/q",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard",
+                    "action": "SpellSelector",
                     "isComposite": false,
                     "isPartOfComposite": false
                 }
