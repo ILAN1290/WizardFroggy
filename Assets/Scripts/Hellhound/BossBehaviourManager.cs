@@ -283,7 +283,8 @@ public class BossBehaviourManager : MonoBehaviour
 
     private Phase CurrentPhase()
     {
-        float hp = boss != null ? boss.CurrentHealth : 0f;
+        float hp = boss != null && boss.MaxHealth > 0f
+            ? 100f * boss.CurrentHealth / boss.MaxHealth : 0f;
         Phase best = null;
 
         for (int i = 0; i < phases.Count; i++)
