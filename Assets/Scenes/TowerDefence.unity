@@ -6948,7 +6948,6 @@ MonoBehaviour:
   cursorItemPrefab: {fileID: 3334082444651006805, guid: f535917da25795342bd363737fc8d8ae, type: 3}
   mainCanvas: {fileID: 1368409276}
   player: {fileID: 602007401}
-  testItem: {fileID: 11400000, guid: 52104eae654630146a029c62d622345c, type: 2}
   overlapAlpha: 0.38
 --- !u!114 &1112177244
 MonoBehaviour:
