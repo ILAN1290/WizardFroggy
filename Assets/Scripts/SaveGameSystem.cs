@@ -103,6 +103,8 @@ public class SaveGameSystem : MonoBehaviour
     private Sprite deleteActionIcon;
     private Button[] currentSlotButtons = new Button[SlotCount];
     private int selectedSaveSlotIndex;
+    private bool discardConfirmationVisible;
+    private RectTransform discardConfirmationPanel;
 
     public TMP_FontAsset MenuFontAsset => menuFontAsset;
 
@@ -175,11 +177,19 @@ public class SaveGameSystem : MonoBehaviour
         Keyboard keyboard = Keyboard.current;
         if (keyboard == null) return;
 
-        if (screenMode == ScreenMode.Load && keyboard.escapeKey.wasPressedThisFrame)
+        if (keyboard.escapeKey.wasPressedThisFrame)
         {
-            CloseScreen();
+            if (screenMode == ScreenMode.Load)
+                CloseScreen();
+            else if (discardConfirmationVisible)
+                CancelDiscardSave();
+            else
+                ShowDiscardSaveConfirmation();
             return;
         }
+
+        if (discardConfirmationVisible)
+            return;
 
         if (keyboard.upArrowKey.wasPressedThisFrame)
         {
@@ -615,7 +625,7 @@ public class SaveGameSystem : MonoBehaviour
 
     private IEnumerator CompleteFinalStageTransition()
     {
-        yield return StartCoroutine(AutoSaveBossCompletion());
+        // Final boss completion never writes a slot automatically.
         BeginStageCompletionTransition(
             "Intro",
             ScreenMode.SaveAfterBoss,
@@ -627,6 +637,16 @@ public class SaveGameSystem : MonoBehaviour
         string saveHeading,
         string saveDescription)
     {
+        // After the final boss, skip the stage-completed interstitial and
+        // open the manual save menu immediately.
+        if (screenMode == ScreenMode.SaveAfterBoss)
+        {
+            stageCompletionShowing = false;
+            PlayMenuOpenSound();
+            BuildScreen(saveHeading, saveDescription);
+            yield break;
+        }
+
         CloseCanvasOnly();
 
         GameObject canvasObject = new GameObject(
@@ -1187,6 +1207,63 @@ public class SaveGameSystem : MonoBehaviour
         SceneManager.LoadScene(sceneToLoad);
     }
 
+    private void ShowDiscardSaveConfirmation()
+    {
+        if (overlayCanvas == null || discardConfirmationVisible)
+            return;
+
+        discardConfirmationVisible = true;
+        discardConfirmationPanel = CreateRect(
+            "Discard Save Confirmation",
+            overlayCanvas.transform,
+            new Vector2(900f, 390f),
+            Vector2.zero);
+        Image panelImage = discardConfirmationPanel.gameObject.AddComponent<Image>();
+        panelImage.color = new Color(0.10f, 0.075f, 0.055f, 0.99f);
+        panelImage.raycastTarget = true;
+
+        Outline outline = discardConfirmationPanel.gameObject.AddComponent<Outline>();
+        outline.effectColor = new Color(0.72f, 0.53f, 0.28f, 1f);
+        outline.effectDistance = new Vector2(3f, -3f);
+
+        CreateText("Discard save title", discardConfirmationPanel,
+            "НЕ СОХРАНЯТЬ ПРОХОЖДЕНИЕ?",
+            new Vector2(820f, 92f), new Vector2(0f, 95f), 38,
+            TextAnchor.MiddleCenter, FontStyle.Bold);
+        CreateText("Discard save message", discardConfirmationPanel,
+            "Изменения после последнего сохранения будут потеряны. Вы уверены, что хотите продолжить без сохранения?",
+            new Vector2(790f, 100f), new Vector2(0f, 5f), 25,
+            TextAnchor.MiddleCenter, FontStyle.Normal);
+
+        Button noSave = CreateButton(discardConfirmationPanel,
+            "НЕ СОХРАНЯТЬ", new Vector2(300f, 82f),
+            new Vector2(-175f, -115f), ConfirmDiscardSave, buttonSprite);
+        Button returnToSave = CreateButton(discardConfirmationPanel,
+            "ВЕРНУТЬСЯ", new Vector2(300f, 82f),
+            new Vector2(175f, -115f), CancelDiscardSave, buttonSprite);
+        if (EventSystem.current != null && returnToSave != null)
+            EventSystem.current.SetSelectedGameObject(returnToSave.gameObject);
+    }
+
+    private void CancelDiscardSave()
+    {
+        discardConfirmationVisible = false;
+        if (discardConfirmationPanel != null)
+            Destroy(discardConfirmationPanel.gameObject);
+        discardConfirmationPanel = null;
+        SelectSaveSlot(selectedSaveSlotIndex);
+    }
+
+    private void ConfirmDiscardSave()
+    {
+        discardConfirmationVisible = false;
+        discardConfirmationPanel = null;
+        if (!string.IsNullOrEmpty(nextScene))
+            ContinueToNextStage();
+        else
+            CloseScreen();
+    }
+
     private void CloseScreen()
     {
         CloseCanvasOnly();
@@ -1227,6 +1304,8 @@ public class SaveGameSystem : MonoBehaviour
 
     private void CloseCanvasOnly()
     {
+        discardConfirmationVisible = false;
+        discardConfirmationPanel = null;
         if (overlayCanvas != null)
         {
             Destroy(overlayCanvas.gameObject);
@@ -1288,31 +1367,6 @@ public class SaveGameSystem : MonoBehaviour
                 return item;
         }
         return null;
-    }
-
-    private IEnumerator AutoSaveBossCompletion()
-    {
-        yield return null;
-        yield return null;
-
-        int targetSlot = activeSlot;
-        if (targetSlot < 0 || targetSlot >= SlotCount)
-        {
-            targetSlot = -1;
-            for (int i = 0; i < SlotCount; i++)
-            {
-                if (!ReadSlot(i).exists)
-                {
-                    targetSlot = i;
-                    break;
-                }
-            }
-            // Completion must be persisted even when all three slots were occupied.
-            if (targetSlot < 0) targetSlot = 0;
-        }
-
-        WriteSlot(targetSlot, 3);
-        Debug.Log("Прохождение босса автоматически сохранено в слот " + (targetSlot + 1));
     }
 
     private SaveSlotData ReadSlot(int index)
