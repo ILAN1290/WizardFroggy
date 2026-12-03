@@ -16,6 +16,9 @@ public class InputManager : MonoBehaviour
 
 
     public bool ShootInput { get; set; }
+    public bool ShootHeld { get; set; }
+    public bool SpellSelectorHeld { get; set; }
+    public bool SpellSelectorReleased { get; set; }
     public bool OpenPauseMenuInput { get; set; }
     public bool ParryInput { get; set; }
 
@@ -28,6 +31,7 @@ public class InputManager : MonoBehaviour
 
     private InputAction _playerMovement;
     private InputAction _shootingAction;
+    private InputAction _spellSelectorAction;
     private InputAction _parryAction;
     private InputAction _openPauseMenu;
     private InputAction _interaction;
@@ -84,6 +88,7 @@ public class InputManager : MonoBehaviour
         
         _playerMovement = PlayerInput.actions["Move"];
         _shootingAction = PlayerInput.actions["Shoot"];
+        _spellSelectorAction = PlayerInput.actions["SpellSelector"];
         _parryAction = PlayerInput.actions["Parry"];
         _openPauseMenu = PlayerInput.actions["OpenMenu"];
         _interaction = PlayerInput.actions["Interaction"];
@@ -113,6 +118,9 @@ public class InputManager : MonoBehaviour
         PlayerMovement = _playerMovement.ReadValue<Vector2>();
         
         ShootInput = _shootingAction.WasPressedThisFrame();
+        ShootHeld = _shootingAction.IsPressed();
+        SpellSelectorHeld = _spellSelectorAction != null && _spellSelectorAction.IsPressed();
+        SpellSelectorReleased = _spellSelectorAction != null && _spellSelectorAction.WasReleasedThisFrame();
         ParryInput = _parryAction.WasPressedThisFrame();
         OpenPauseMenuInput = _openPauseMenu.WasPressedThisFrame();
         InteractionInput = _interaction.WasPressedThisFrame();
