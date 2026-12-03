@@ -63,6 +63,8 @@ public class PlayerController : MonoBehaviour
 
     private AttackSpell selectedSpell = AttackSpell.BasicBolt;
     private AttackSpell hoveredSpell = AttackSpell.BasicBolt;
+    private Vector2 spellSelectorAnchorScreenPosition;
+    private bool spellSelectorWasOpen;
     private GameObject flameVisualObject;
     private SpriteRenderer flameVisualRenderer;
     private float nextFlameDamageTime;
@@ -495,21 +497,43 @@ public class PlayerController : MonoBehaviour
 
     private void HandleSpellSelector()
     {
-        if (InputManager.instance == null) return;
-        if (InputManager.instance.SpellSelectorHeld)
+        InputManager input = InputManager.instance;
+        if (input == null)
+            return;
+
+        if (input.SpellSelectorHeld)
+        {
+            // Capture the cursor position only once, on the frame Q is pressed.
+            // The three spell slots remain anchored here while the mouse moves
+            // freely between them to choose a spell.
+            if (!spellSelectorWasOpen)
+            {
+                spellSelectorAnchorScreenPosition = Mouse.current != null
+                    ? Mouse.current.position.ReadValue()
+                    : new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+                spellSelectorWasOpen = true;
+            }
+
             hoveredSpell = GetHoveredSpell();
-        else if (InputManager.instance.SpellSelectorReleased)
-            selectedSpell = hoveredSpell;
+        }
+        else
+        {
+            if (input.SpellSelectorReleased)
+            {
+                // Recheck the pointer on the release frame, then apply selection.
+                hoveredSpell = GetHoveredSpell();
+                selectedSpell = hoveredSpell;
+            }
+
+            spellSelectorWasOpen = false;
+        }
     }
 
     private Rect GetSpellSlotRect(int index, bool enlarged)
     {
-        Vector2 mouse = Mouse.current != null
-            ? Mouse.current.position.ReadValue()
-            : new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
         float size = enlarged ? 70f : 58f;
-        float x = mouse.x;
-        float y = Screen.height - mouse.y;
+        float x = spellSelectorAnchorScreenPosition.x;
+        float y = Screen.height - spellSelectorAnchorScreenPosition.y;
         if (index == 0) return new Rect(x - 76f - (size - 58f) * 0.5f,
             y - 25f - (size - 58f) * 0.5f, size, size);
         if (index == 1) return new Rect(x + 18f - (size - 58f) * 0.5f,
@@ -520,11 +544,16 @@ public class PlayerController : MonoBehaviour
 
     private AttackSpell GetHoveredSpell()
     {
-        Vector2 mouse = Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
+        Vector2 mouse = Mouse.current != null
+            ? Mouse.current.position.ReadValue()
+            : spellSelectorAnchorScreenPosition;
         Vector2 guiMouse = new Vector2(mouse.x, Screen.height - mouse.y);
         for (int i = 0; i < 3; i++)
+        {
             if (GetSpellSlotRect(i, false).Contains(guiMouse))
                 return (AttackSpell)i;
+        }
+
         return selectedSpell;
     }
 
