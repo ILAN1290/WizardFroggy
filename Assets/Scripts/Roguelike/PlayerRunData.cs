@@ -46,7 +46,8 @@ public class PlayerRunData : MonoBehaviour
     public int ManaLevel => Mathf.Max(ManaConsumptionLevel, ManaRegenerationLevel);
     public int VitalityLevel => Mathf.Max(MaximumHealthLevel, DefenseLevel);
 
-    public float StaffDamage => 7.5f + StaffDamageLevel * 2.5f;
+    public float StaffDamage => 7.5f * (1f + StaffDamageLevel * 0.15f);
+    public float StaffDamageBonusPercent => StaffDamageLevel * 15f;
     public float ProjectileManaCost => Mathf.Max(5f, 20f - ManaConsumptionLevel * 1.5f);
     public float ManaRegeneration => 15f + ManaRegenerationLevel * 2.5f;
     public float MaximumHealth => 100f + MaximumHealthLevel * 20f;
