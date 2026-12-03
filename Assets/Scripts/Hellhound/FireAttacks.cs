@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Tilemaps;
+using UnityEngine.Serialization;
 
 public enum FireFloorMode { Hybrid, Prefabs, Patterns, Sprites }
 public enum FirePattern { Rows, Columns, Checker, Cross, Frame, Diagonals, Scatter, SafeLane }
@@ -21,6 +22,7 @@ public class FireAttacks : BossAttack
     [SerializeField] private int countOfFireFloors = 10;
     [SerializeField] private float attentionDuration = 1f;
     [SerializeField] private float fireFloorDuration = 1f;
+    [Tooltip("Звук включения огненных клеток в атаке с огненными полами.")]
     [SerializeField] private AudioClip fireSound;
     [SerializeField] private Transform gridTransform;
     [HideInInspector] public Tilemap activeTilemap;
@@ -60,13 +62,17 @@ public class FireAttacks : BossAttack
     [SerializeField] private float meteorInterval = 0.65f;
     [SerializeField] private float meteorTelegraph = 1.0f;
     [SerializeField] private float meteorRadius = 1.5f;
-    [SerializeField] private float meteorDamage = 12f;
-    [SerializeField] private float burnDps = 3f;
+    [SerializeField, Min(0f)] private float meteorDamage = 18f;
+    [SerializeField, Min(0f)] private float burnDps = 2.4f;
     [SerializeField] private float burnTime = 2f;
     [SerializeField] private float meteorLinger = 1.4f;
     [Range(0f, 1f)] [SerializeField] private float aimChance = 0.5f;
     [Range(0f, 1f)] [SerializeField] private float aimLead = 0.35f;
-    [SerializeField] private AudioClip boomSound;
+    [FormerlySerializedAs("boomSound")]
+    [Tooltip("Звук взрыва метеорита при ударе о землю.")]
+    [SerializeField] private AudioClip meteorExplosionSound;
+    [Tooltip("Звук воспламенения огненной лужи после взрыва метеорита.")]
+    [SerializeField] private AudioClip meteorFireSound;
 
     [Header("Атака 1 — Метеоры: визуал")]
     [SerializeField] private bool tileFirePool = true; // лужа после удара = анимированные тайлы как в атаке 0
@@ -103,7 +109,7 @@ public class FireAttacks : BossAttack
     [SerializeField] private float beamTelegraph = 1.0f;
     [SerializeField] private float beamPause = 0.8f;
     [SerializeField] private int sweepCount = 3;
-    [SerializeField] private float beamDamage = 10f;
+    [SerializeField, Min(0f)] private float beamDamage = 9f;
     [SerializeField] private float beamTickInterval = 0.45f;
     [SerializeField] private AudioClip beamSound;
 
@@ -1160,7 +1166,7 @@ public class FireAttacks : BossAttack
         shadow.enabled = false;
 
         boss.Boom(ground, meteorRadius, new Color(1f, 0.55f, 0.18f));
-        boss.Sfx(boomSound, 0.4f);
+        boss.Sfx(meteorExplosionSound, 0.4f);
         if (cameraShake) StartCoroutine(Shake());
 
         for (int i = 0; i < Mathf.Clamp(impactSparks, 0, 48); i++)
@@ -1179,6 +1185,7 @@ public class FireAttacks : BossAttack
 
         if (poolMap != null) PaintFireCircle(poolMap, ground, meteorRadius, poolTile);
         else pool.enabled = true;
+        boss.Sfx(meteorFireSound, 0.35f);
 
         // --- горящая лужа ---
         float linger = Mathf.Max(0.1f, meteorLinger);
