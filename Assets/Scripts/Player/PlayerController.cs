@@ -57,14 +57,14 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private Sprite flameEffectSprite;
     [SerializeField] private TileBase flameFloorTile;
     [SerializeField, Min(1.1f)] private float meteorManaCostMultiplier = 2.3f;
-    [SerializeField, Range(0.1f, 1f)] private float meteorDamageMultiplier = 0.62f;
+    [SerializeField, Range(0.1f, 1f)] private float meteorDamageMultiplier = 0.78f;
     [SerializeField, Min(1f)] private float meteorFallHeight = 6f;
     [SerializeField, Min(0.1f)] private float meteorFallDuration = 0.55f;
     [SerializeField, Min(0.1f)] private float meteorImpactRadius = 0.85f;
     [SerializeField, Min(0.1f)] private float meteorFireDuration = 0.8f;
     [SerializeField, Min(1)] private int flameLengthTiles = 3;
     [SerializeField, Min(1)] private int flameMaxWidthTiles = 5;
-    [SerializeField, Min(0f)] private float flameDamagePerSecond = 18f;
+    [SerializeField, Min(0f)] private float flameDamagePerSecond = 16f;
     [SerializeField, Min(0f)] private float flameManaPerSecond = 24f;
     [SerializeField, Min(0.05f)] private float flameDamageInterval = 0.14f;
 
@@ -92,7 +92,10 @@ public class PlayerController : MonoBehaviour
     [Header("Sound")]
     [SerializeField] private AudioClip ballLightningSound;
     [SerializeField] private AudioClip chargeSound;
+    [SerializeField] private AudioClip meteorExplosionSound;
+    [SerializeField] private AudioClip flameSound;
     private AudioSource audioSource;
+    private AudioSource flameAudioSource;
 
 
     //Animations
@@ -290,6 +293,7 @@ public class PlayerController : MonoBehaviour
 
     private void OnDisable()
     {
+        StopFlame();
         if (speedPotionRoutine != null)
         {
             StopCoroutine(speedPotionRoutine);
@@ -601,6 +605,9 @@ public class PlayerController : MonoBehaviour
         glow.enabled = false;
         shadow.enabled = false;
 
+        if (meteorExplosionSound != null && AudioManager.instance != null)
+            AudioManager.instance.PlaySoundFXClip(meteorExplosionSound, rock.transform, 0.7f);
+
         // Impact: small blast radius and a brief patch of the very same animated
         // floor-fire tile used by FireAttacks in the boss scene.
         ApplyMeteorDamage(ground, damage);
@@ -885,6 +892,7 @@ public class PlayerController : MonoBehaviour
         }
 
         mana.SpendMana(flameManaPerSecond * dt);
+        StartFlameSound();
 
         Vector2 direction = GetMouseAimDirection(transform.position);
         if (direction.sqrMagnitude < 0.0001f)
@@ -1029,8 +1037,32 @@ public class PlayerController : MonoBehaviour
         }
     }
 
+    private void StartFlameSound()
+    {
+        if (flameSound == null || flameAudioSource != null || AudioManager.instance == null)
+            return;
+
+        flameAudioSource = AudioManager.instance.StartLoopSound(flameSound, transform, 0.45f);
+    }
+
+    private void StopFlameSound()
+    {
+        if (flameAudioSource == null)
+            return;
+
+        if (AudioManager.instance != null)
+            AudioManager.instance.StopLoopSound(flameAudioSource);
+        else
+        {
+            flameAudioSource.Stop();
+            Destroy(flameAudioSource.gameObject);
+        }
+        flameAudioSource = null;
+    }
+
     private void StopFlame()
     {
+        StopFlameSound();
         if (flameTilemapRoot != null)
             Destroy(flameTilemapRoot);
         flameTilemapRoot = null;
