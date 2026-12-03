@@ -416,7 +416,7 @@ public class RoguelikeMerchant : MonoBehaviour
         switch (type)
         {
             case RoguelikeUpgradeType.StaffDamage:
-                return "Урон: " + data.StaffDamage.ToString("0.0");
+                return "+" + data.StaffDamageBonusPercent.ToString("0") + "% к урону за уровень";
             case RoguelikeUpgradeType.ManaConsumption:
                 return "За выстрел: " + data.ProjectileManaCost.ToString("0.0");
             case RoguelikeUpgradeType.ManaRegeneration:
