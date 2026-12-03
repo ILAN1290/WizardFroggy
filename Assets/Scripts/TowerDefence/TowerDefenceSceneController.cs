@@ -151,6 +151,7 @@ public class TowerDefenceSceneController : MonoBehaviour
         CreateGrandpa();
         CreateRoad();
         CreateCenterDoor();
+        EnsureLowerWallSafetyCollider();
 
         // Add the spawner first: TowerDefenceManager caches it in Awake.
         if (GetComponent<TowerDefenceWaveSpawner>() == null)
@@ -328,6 +329,43 @@ public class TowerDefenceSceneController : MonoBehaviour
                     cells.Add(new Vector3Int(x, y0, 0));
             }
         }
+    }
+
+
+    private void EnsureLowerWallSafetyCollider()
+    {
+        // Add an invisible cap to the top edge of the foreground wall.
+        // This closes small gaps in the composite collider that let the frog
+        // slip behind the lower boundary with its narrow feet collider.
+        Transform lowerWall = FindSceneTransform("Lower Limit");
+        if (lowerWall == null)
+            return;
+
+        Transform existing = lowerWall.Find("Lower Wall Safety Cap");
+        if (existing != null)
+            return;
+
+        Collider2D sourceCollider = lowerWall.GetComponent<Collider2D>();
+        if (sourceCollider == null)
+            return;
+
+        Bounds bounds = sourceCollider.bounds;
+        GameObject cap = new GameObject("Lower Wall Safety Cap");
+        cap.tag = "Wall";
+        cap.layer = lowerWall.gameObject.layer;
+        cap.transform.SetParent(lowerWall, false);
+        cap.transform.localPosition = lowerWall.InverseTransformPoint(
+            new Vector3(bounds.center.x, bounds.max.y + 0.03f, lowerWall.position.z));
+        cap.transform.localRotation = Quaternion.identity;
+        cap.transform.localScale = Vector3.one;
+
+        BoxCollider2D blocker = cap.AddComponent<BoxCollider2D>();
+        blocker.isTrigger = false;
+        float scaleX = Mathf.Max(0.001f, Mathf.Abs(lowerWall.lossyScale.x));
+        float scaleY = Mathf.Max(0.001f, Mathf.Abs(lowerWall.lossyScale.y));
+        blocker.size = new Vector2(
+            Mathf.Max(bounds.size.x, 18f) / scaleX,
+            0.16f / scaleY);
     }
 
     private void CreateCenterDoor()
