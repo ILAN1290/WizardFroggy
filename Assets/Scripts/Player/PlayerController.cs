@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.Tilemaps;
 using Unity.VisualScripting;
 public class PlayerController : MonoBehaviour
 {
@@ -47,16 +48,22 @@ public class PlayerController : MonoBehaviour
 
     private enum AttackSpell { BasicBolt, Meteor, Flame }
     [Header("Выбор заклинания")]
+    [SerializeField] private Sprite spellSlotBackgroundSprite;
     [SerializeField] private Sprite spellNormalFrame;
     [SerializeField] private Sprite spellSelectedFrame;
     [SerializeField] private Sprite meteorSpellIcon;
     [SerializeField] private Sprite flameSpellIcon;
     [SerializeField] private Sprite meteorProjectileSprite;
     [SerializeField] private Sprite flameEffectSprite;
+    [SerializeField] private TileBase flameFloorTile;
     [SerializeField, Min(1.1f)] private float meteorManaCostMultiplier = 2.3f;
     [SerializeField, Range(0.1f, 1f)] private float meteorDamageMultiplier = 0.62f;
-    [SerializeField, Min(0.5f)] private float flameRange = 1.55f;
-    [SerializeField, Min(0.2f)] private float flameWidth = 0.78f;
+    [SerializeField, Min(1f)] private float meteorFallHeight = 6f;
+    [SerializeField, Min(0.1f)] private float meteorFallDuration = 0.55f;
+    [SerializeField, Min(0.1f)] private float meteorImpactRadius = 0.85f;
+    [SerializeField, Min(0.1f)] private float meteorFireDuration = 0.8f;
+    [SerializeField, Min(1)] private int flameLengthTiles = 3;
+    [SerializeField, Min(1)] private int flameMaxWidthTiles = 5;
     [SerializeField, Min(0f)] private float flameDamagePerSecond = 18f;
     [SerializeField, Min(0f)] private float flameManaPerSecond = 24f;
     [SerializeField, Min(0.05f)] private float flameDamageInterval = 0.14f;
@@ -65,8 +72,8 @@ public class PlayerController : MonoBehaviour
     private AttackSpell hoveredSpell = AttackSpell.BasicBolt;
     private Vector2 spellSelectorAnchorScreenPosition;
     private bool spellSelectorWasOpen;
-    private GameObject flameVisualObject;
-    private SpriteRenderer flameVisualRenderer;
+    private GameObject flameTilemapRoot;
+    private Tilemap flameTilemap;
     private float nextFlameDamageTime;
     private float nextFlameSparkTime;
 
@@ -456,8 +463,24 @@ public class PlayerController : MonoBehaviour
 
         if (AudioManager.instance != null)
             AudioManager.instance.PlaySoundFXClip(chargeSound, transform, 0.1f);
+
         cooldownTimer = 0f;
         mana.SpendMana(manaCost);
+
+        PlayerEffects effects = GetComponent<PlayerEffects>();
+        float damageMultiplier = effects != null ? effects.DamageMultiplier : 1f;
+        float spellDamage = runData.StaffDamage * damageMultiplier;
+
+        if (spell == AttackSpell.Meteor)
+        {
+            // This is a falling world-space meteor, not a reskinned magic bolt.
+            // It uses the same meteor sprite, falling arc, shadow and impact
+            // sequence as the boss, scaled down to roughly half size.
+            StartCoroutine(SpawnPlayerMeteor(
+                GetMouseAimPoint(),
+                TEST_dmg ? 10000f : spellDamage * meteorDamageMultiplier));
+            return;
+        }
 
         Vector3 spawnPosition = playerSpriteRenderer != null
             ? playerSpriteRenderer.bounds.center
@@ -473,29 +496,263 @@ public class PlayerController : MonoBehaviour
             return;
         }
 
-        PlayerEffects effects = GetComponent<PlayerEffects>();
-        float damageMultiplier = effects != null ? effects.DamageMultiplier : 1f;
-        float spellDamage = runData.StaffDamage * damageMultiplier;
-        if (spell == AttackSpell.Meteor)
-        {
-            spellDamage *= meteorDamageMultiplier;
-            if (meteorProjectileSprite != null)
-                projectile.SetVisual(meteorProjectileSprite, 0.35f);
-        }
         projectile.SetDamage(TEST_dmg ? 10000f : spellDamage);
         projectile.Launch(GetMouseAimDirection(spawnPosition), projectileForce);
     }
 
-    private Vector2 GetMouseAimDirection(Vector3 origin)
+    private Vector2 GetMouseAimPoint()
     {
         if (Mouse.current == null || Camera.main == null)
-            return FacingDirection;
+            return (Vector2)transform.position + FacingDirection * 3f;
+
         Vector3 world = Camera.main.ScreenToWorldPoint(Mouse.current.position.ReadValue());
-        Vector2 direction = (Vector2)(world - origin);
+        return world;
+    }
+
+    private Vector2 GetMouseAimDirection(Vector3 origin)
+    {
+        Vector2 direction = GetMouseAimPoint() - (Vector2)origin;
         return direction.sqrMagnitude > 0.0001f ? direction.normalized : FacingDirection;
     }
 
-    private void HandleSpellSelector()
+    private IEnumerator SpawnPlayerMeteor(Vector2 ground, float damage)
+    {
+        Sprite rockSprite = meteorProjectileSprite != null
+            ? meteorProjectileSprite : meteorSpellIcon;
+        if (rockSprite == null)
+        {
+            Debug.LogWarning("Player meteor: assign the boss Meteor 1 sprite in the Inspector.");
+            yield break;
+        }
+
+        GameObject root = new GameObject("Frog Meteor Strike");
+        root.transform.position = Vector3.zero;
+
+        // Boss-style ground shadow telegraph.
+        SpriteRenderer shadow = CreateSpellFxSprite(
+            root.transform, BossFx.GetShadowSprite(), ground, meteorImpactRadius * 2f, 2,
+            new Color(0.04f, 0.02f, 0f, 0.12f));
+        Vector3 shadowFullScale = shadow.transform.localScale;
+        shadow.transform.localScale = shadowFullScale * 0.28f;
+
+        Vector2 from = ground + BossFx.Rotate(Vector2.up, 22f) * meteorFallHeight;
+        SpriteRenderer glow = CreateSpellFxSprite(
+            root.transform, BossFx.GetDotSprite(), from, 1.0f, 19,
+            new Color(1f, 0.48f, 0.12f, 0.52f));
+        SpriteRenderer rock = CreateSpellFxSprite(
+            root.transform, rockSprite, from, 0.65f, 20, Color.white);
+        rock.transform.localScale *= 0.55f;
+
+        const float telegraphDuration = 0.42f;
+        float telegraphElapsed = 0f;
+        while (telegraphElapsed < telegraphDuration)
+        {
+            telegraphElapsed += Time.deltaTime;
+            float k = Mathf.Clamp01(telegraphElapsed / telegraphDuration);
+            shadow.transform.localScale = Vector3.Lerp(
+                shadowFullScale * 0.28f, shadowFullScale, k);
+            Color shadowColor = shadow.color;
+            shadowColor.a = Mathf.Lerp(0.12f, 0.58f, k);
+            shadow.color = shadowColor;
+            yield return null;
+        }
+
+        // Meteor enters from above-left, rotates while falling and grows to its
+        // final size. Boss uses a 1.3-unit rock; the player's is 0.65 units.
+        float fallElapsed = 0f;
+        float spinDirection = Random.value < 0.5f ? 1f : -1f;
+        Vector2 fallDirection = (ground - from).normalized;
+        float nextTrailSpark = 0f;
+
+        while (fallElapsed < meteorFallDuration)
+        {
+            float dt = Time.deltaTime;
+            fallElapsed += dt;
+            float k = Mathf.Clamp01(fallElapsed / Mathf.Max(0.01f, meteorFallDuration));
+            Vector2 position = Vector2.Lerp(from, ground, k * k);
+
+            rock.transform.position = position;
+            rock.transform.Rotate(0f, 0f, 400f * spinDirection * dt);
+            rock.transform.localScale = Vector3.one *
+                (0.65f / Mathf.Max(0.01f, Mathf.Max(rockSprite.bounds.size.x,
+                    rockSprite.bounds.size.y))) * Mathf.Lerp(0.55f, 1f, k);
+
+            glow.transform.position = position;
+            glow.transform.localScale = Vector3.one * Mathf.Lerp(0.18f, 0.95f, k);
+            Color glowColor = glow.color;
+            glowColor.a = 0.42f + 0.12f * Mathf.Sin(Time.time * 30f);
+            glow.color = glowColor;
+
+            if (fallElapsed >= nextTrailSpark)
+            {
+                nextTrailSpark = fallElapsed + 0.055f;
+                SpawnMeteorSpark(root.transform,
+                    position - fallDirection * Random.Range(0.08f, 0.24f) +
+                    Random.insideUnitCircle * 0.08f,
+                    -fallDirection * Random.Range(0.45f, 1.3f) +
+                    Random.insideUnitCircle * 0.35f,
+                    Random.Range(0.07f, 0.12f), Random.Range(0.18f, 0.32f));
+            }
+
+            yield return null;
+        }
+
+        rock.enabled = false;
+        glow.enabled = false;
+        shadow.enabled = false;
+
+        // Impact: small blast radius and a brief patch of the very same animated
+        // floor-fire tile used by FireAttacks in the boss scene.
+        ApplyMeteorDamage(ground, damage);
+
+        LineRenderer impactRing = BossFx.CreateLine(
+            new Color(1f, 0.72f, 0.28f, 0.9f), 0.09f, true, 21);
+        impactRing.transform.SetParent(root.transform, false);
+
+        GameObject poolGridRoot;
+        Tilemap poolMap = CreateSpellTilemap(
+            "Meteor Animated Fire Pool",
+            ground - Vector2.one * 0.5f,
+            Quaternion.identity,
+            root.transform,
+            2,
+            out poolGridRoot);
+        if (poolMap != null && flameFloorTile != null)
+            PaintMeteorFirePool(poolMap, ground, 1.15f);
+
+        for (int i = 0; i < 12; i++)
+        {
+            Vector2 velocity = Random.insideUnitCircle.normalized * Random.Range(0.8f, 2.0f);
+            SpawnMeteorSpark(root.transform,
+                ground + Random.insideUnitCircle * 0.18f,
+                velocity, Random.Range(0.08f, 0.14f),
+                Random.Range(0.22f, 0.42f));
+        }
+
+        float impactElapsed = 0f;
+        const float ringDuration = 0.22f;
+        while (impactElapsed < ringDuration)
+        {
+            impactElapsed += Time.deltaTime;
+            float k = Mathf.Clamp01(impactElapsed / ringDuration);
+            BossFx.SetCircle(impactRing, ground,
+                meteorImpactRadius * Mathf.Lerp(0.25f, 1.45f, k), 32);
+            BossFx.SetAlpha(impactRing, 0.9f * (1f - k));
+            yield return null;
+        }
+        Destroy(impactRing.gameObject);
+
+        float linger = Mathf.Max(0.1f, meteorFireDuration);
+        float lingerElapsed = 0f;
+        while (lingerElapsed < linger)
+        {
+            lingerElapsed += Time.deltaTime;
+            if (poolMap != null)
+            {
+                Color fireColor = Color.white;
+                fireColor.a = 1f - Mathf.Clamp01(lingerElapsed / linger);
+                poolMap.color = fireColor;
+            }
+            yield return null;
+        }
+
+        Destroy(root);
+    }
+
+    private SpriteRenderer CreateSpellFxSprite(
+        Transform parent, Sprite sprite, Vector2 worldPosition,
+        float worldSize, int sortingOrder, Color color)
+    {
+        GameObject go = new GameObject("Meteor FX");
+        go.transform.SetParent(parent, false);
+        go.transform.position = worldPosition;
+
+        SpriteRenderer renderer = go.AddComponent<SpriteRenderer>();
+        renderer.sprite = sprite;
+        renderer.sharedMaterial = BossFx.SpriteMaterial;
+        renderer.sortingLayerName = "Default";
+        renderer.sortingOrder = sortingOrder;
+        renderer.color = color;
+
+        if (sprite != null)
+        {
+            float sourceSize = Mathf.Max(0.01f,
+                Mathf.Max(sprite.bounds.size.x, sprite.bounds.size.y));
+            go.transform.localScale = Vector3.one * (worldSize / sourceSize);
+        }
+        return renderer;
+    }
+
+    private void SpawnMeteorSpark(
+        Transform parent, Vector2 position, Vector2 velocity,
+        float worldSize, float duration)
+    {
+        SpriteRenderer sparkRenderer = CreateSpellFxSprite(
+            parent, BossFx.GetDotSprite(), position, worldSize, 21,
+            new Color(1f, 0.48f, 0.12f, 0.95f));
+        SpellSparkParticle particle = sparkRenderer.gameObject.AddComponent<SpellSparkParticle>();
+        particle.Initialize(velocity, duration);
+    }
+
+    private void ApplyMeteorDamage(Vector2 centre, float damage)
+    {
+        Collider2D[] hits = Physics2D.OverlapCircleAll(centre, meteorImpactRadius);
+        HashSet<GhostEnemy> ghosts = new HashSet<GhostEnemy>();
+        HashSet<Boss> bosses = new HashSet<Boss>();
+
+        for (int i = 0; i < hits.Length; i++)
+        {
+            if (hits[i] == null) continue;
+            GhostEnemy ghost = hits[i].GetComponentInParent<GhostEnemy>();
+            if (ghost != null) ghosts.Add(ghost);
+            Boss boss = hits[i].GetComponentInParent<Boss>();
+            if (boss != null) bosses.Add(boss);
+        }
+
+        foreach (GhostEnemy ghost in ghosts)
+            if (ghost != null) ghost.TakeDamage(damage);
+        foreach (Boss boss in bosses)
+            if (boss != null) boss.TakeDamage(damage);
+    }
+
+    private Tilemap CreateSpellTilemap(
+        string objectName, Vector2 gridWorldPosition, Quaternion rotation,
+        Transform parent, int sortingOrder, out GameObject gridRoot)
+    {
+        gridRoot = new GameObject(objectName + " Grid");
+        if (parent != null)
+            gridRoot.transform.SetParent(parent, false);
+        gridRoot.transform.position = gridWorldPosition;
+        gridRoot.transform.rotation = rotation;
+
+        Grid grid = gridRoot.AddComponent<Grid>();
+        grid.cellSize = Vector3.one;
+
+        GameObject tilemapObject = new GameObject(objectName);
+        tilemapObject.transform.SetParent(gridRoot.transform, false);
+        Tilemap map = tilemapObject.AddComponent<Tilemap>();
+        TilemapRenderer tilemapRenderer = tilemapObject.AddComponent<TilemapRenderer>();
+        tilemapRenderer.sortingLayerName = "Default";
+        tilemapRenderer.sortingOrder = sortingOrder;
+        return map;
+    }
+
+    private void PaintMeteorFirePool(Tilemap map, Vector2 centre, float radius)
+    {
+        if (map == null || flameFloorTile == null) return;
+
+        for (int y = -1; y <= 1; y++)
+        {
+            for (int x = -1; x <= 1; x++)
+            {
+                Vector2 cellCentre = centre + new Vector2(x, y);
+                if ((cellCentre - centre).sqrMagnitude <= radius * radius)
+                    map.SetTile(new Vector3Int(x, y, 0), flameFloorTile);
+            }
+        }
+    }
+
+        private void HandleSpellSelector()
     {
         InputManager input = InputManager.instance;
         if (input == null)
@@ -531,18 +788,24 @@ public class PlayerController : MonoBehaviour
 
     private Rect GetSpellSlotRect(int index, bool enlarged)
     {
-        float size = enlarged ? 70f : 58f;
+        const float baseSize = 58f;
+        float size = enlarged ? 105f : 87f;
         float x = spellSelectorAnchorScreenPosition.x;
         float y = Screen.height - spellSelectorAnchorScreenPosition.y;
-        if (index == 0) return new Rect(x - 76f - (size - 58f) * 0.5f,
-            y - 25f - (size - 58f) * 0.5f, size, size);
-        if (index == 1) return new Rect(x + 18f - (size - 58f) * 0.5f,
-            y - 75f - (size - 58f) * 0.5f, size, size);
-        return new Rect(x + 18f - (size - 58f) * 0.5f,
-            y + 25f - (size - 58f) * 0.5f, size, size);
+
+        Vector2 centre;
+        if (index == 0)
+            centre = new Vector2(x - 114f, y - 37.5f);
+        else if (index == 1)
+            centre = new Vector2(x + 27f, y - 112.5f);
+        else
+            centre = new Vector2(x + 27f, y + 37.5f);
+
+        return new Rect(centre.x - size * 0.5f,
+            centre.y - size * 0.5f, size, size);
     }
 
-    private AttackSpell GetHoveredSpell()
+        private AttackSpell GetHoveredSpell()
     {
         Vector2 mouse = Mouse.current != null
             ? Mouse.current.position.ReadValue()
@@ -592,19 +855,20 @@ public class PlayerController : MonoBehaviour
             AttackSpell spell = (AttackSpell)i;
             bool hovered = spell == hoveredSpell;
             Rect slot = GetSpellSlotRect(i, hovered);
-            Sprite frame = spell == selectedSpell ? spellSelectedFrame : spellNormalFrame;
-            if (frame != null)
-                DrawSpriteInRect(frame, slot);
+            if (spellSlotBackgroundSprite != null)
+                DrawSpriteInRect(spellSlotBackgroundSprite, slot);
             else
             {
-                GUI.color = spell == selectedSpell
-                    ? new Color(1f, 0.82f, 0.25f, 1f)
-                    : new Color(0.12f, 0.10f, 0.08f, 0.95f);
-                GUI.Box(slot, GUIContent.none);
+                GUI.color = new Color(0.25f, 0.15f, 0.085f, 1f);
+                GUI.DrawTexture(slot, Texture2D.whiteTexture);
                 GUI.color = Color.white;
             }
 
-            float padding = hovered ? 13f : 11f;
+            Sprite frame = spell == selectedSpell ? spellSelectedFrame : spellNormalFrame;
+            if (frame != null)
+                DrawSpriteInRect(frame, slot);
+
+            float padding = hovered ? 19.5f : 16.5f;
             DrawSpriteInRect(GetSpellIcon(spell),
                 new Rect(slot.x + padding, slot.y + padding,
                     slot.width - padding * 2f, slot.height - padding * 2f));
@@ -620,46 +884,57 @@ public class PlayerController : MonoBehaviour
             StopFlame();
             return;
         }
+
         mana.SpendMana(flameManaPerSecond * dt);
 
         Vector2 direction = GetMouseAimDirection(transform.position);
-        if (direction.sqrMagnitude < 0.0001f) direction = FacingDirection;
-        Vector2 centre = (Vector2)transform.position + direction * (flameRange * 0.5f);
+        if (direction.sqrMagnitude < 0.0001f)
+            direction = FacingDirection;
+        direction.Normalize();
 
-        EnsureFlameVisual();
-        float angle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
-        if (flameVisualRenderer != null && flameEffectSprite != null)
+        Vector2 origin = playerSpriteRenderer != null
+            ? (Vector2)playerSpriteRenderer.bounds.center
+            : (Vector2)transform.position;
+        Vector2 perpendicular = new Vector2(-direction.y, direction.x);
+        EnsureFlameTilemap(origin, direction);
+
+        if (flameTilemap != null)
         {
-            flameVisualRenderer.sprite = flameEffectSprite;
-            flameVisualObject.transform.position = centre;
-            flameVisualObject.transform.rotation = Quaternion.Euler(0f, 0f, angle);
-            Vector2 spriteSize = flameEffectSprite.bounds.size;
-            flameVisualObject.transform.localScale = new Vector3(
-                flameRange / Mathf.Max(0.01f, spriteSize.x),
-                flameWidth / Mathf.Max(0.01f, spriteSize.y), 1f);
-            flameVisualObject.SetActive(true);
+            float flicker = 0.90f + 0.10f * Mathf.Sin(Time.time * 18f);
+            flameTilemap.color = new Color(1f, flicker, flicker * 0.88f, 1f);
         }
 
         if (Time.time >= nextFlameDamageTime)
         {
             nextFlameDamageTime = Time.time + flameDamageInterval;
-            Collider2D[] hits = Physics2D.OverlapBoxAll(
-                centre, new Vector2(flameRange, flameWidth), angle);
+            float queryRadius = flameLengthTiles + flameMaxWidthTiles * 0.5f;
+            Collider2D[] hits = Physics2D.OverlapCircleAll(
+                origin + direction * (flameLengthTiles * 0.5f), queryRadius);
             HashSet<GhostEnemy> ghosts = new HashSet<GhostEnemy>();
             HashSet<Boss> bosses = new HashSet<Boss>();
+
             for (int i = 0; i < hits.Length; i++)
             {
-                if (hits[i] == null) continue;
-                GhostEnemy ghost = hits[i].GetComponentInParent<GhostEnemy>();
-                if (ghost != null) ghosts.Add(ghost);
-                Boss boss = hits[i].GetComponentInParent<Boss>();
-                if (boss != null) bosses.Add(boss);
+                Collider2D hit = hits[i];
+                if (hit == null) continue;
+
+                GhostEnemy ghost = hit.GetComponentInParent<GhostEnemy>();
+                if (ghost != null && IsInsideIgniArea(
+                    ghost.transform.position, origin, direction, perpendicular))
+                    ghosts.Add(ghost);
+
+                Boss boss = hit.GetComponentInParent<Boss>();
+                if (boss != null && IsInsideIgniArea(
+                    boss.transform.position, origin, direction, perpendicular))
+                    bosses.Add(boss);
             }
+
             PlayerEffects effects = GetComponent<PlayerEffects>();
             float effectsMultiplier = effects != null ? effects.DamageMultiplier : 1f;
             float staffUpgradeMultiplier = runData.StaffDamage / 7.5f;
             float tickDamage = flameDamagePerSecond * staffUpgradeMultiplier *
                 effectsMultiplier * flameDamageInterval;
+
             foreach (GhostEnemy ghost in ghosts)
                 if (ghost != null) ghost.TakeDamage(tickDamage);
             foreach (Boss boss in bosses)
@@ -669,47 +944,98 @@ public class PlayerController : MonoBehaviour
         if (Time.time >= nextFlameSparkTime)
         {
             nextFlameSparkTime = Time.time + 0.075f;
-            EmitFlameSparks(centre, direction);
+            EmitFlameSparks(
+                origin + direction * (flameLengthTiles - 0.15f),
+                direction, perpendicular);
         }
     }
 
-    private void EnsureFlameVisual()
+    private bool IsInsideIgniArea(
+        Vector2 target, Vector2 origin, Vector2 direction, Vector2 perpendicular)
     {
-        if (flameVisualObject != null) return;
-        flameVisualObject = new GameObject("Frog Flame Stream");
-        flameVisualRenderer = flameVisualObject.AddComponent<SpriteRenderer>();
-        flameVisualRenderer.sortingLayerName = playerSpriteRenderer != null
-            ? playerSpriteRenderer.sortingLayerName : "Default";
-        flameVisualRenderer.sortingOrder = playerSpriteRenderer != null
-            ? playerSpriteRenderer.sortingOrder + 2 : 20;
-        flameVisualRenderer.color = new Color(1f, 0.82f, 0.35f, 0.9f);
-        flameVisualObject.SetActive(false);
+        Vector2 relative = target - origin;
+        float forward = Vector2.Dot(relative, direction);
+        float lateral = Mathf.Abs(Vector2.Dot(relative, perpendicular));
+        if (forward < 0.15f || forward > flameLengthTiles + 0.35f)
+            return false;
+
+        float depth = Mathf.Clamp01(forward / Mathf.Max(1f, flameLengthTiles));
+        float halfWidth = Mathf.Lerp(
+            0.55f, flameMaxWidthTiles * 0.5f, depth);
+        return lateral <= halfWidth;
     }
 
-    private void EmitFlameSparks(Vector2 centre, Vector2 direction)
+    private void EnsureFlameTilemap(Vector2 origin, Vector2 direction)
+    {
+        if (flameFloorTile == null)
+            return;
+
+        float angle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
+        Vector2 perpendicular = new Vector2(-direction.y, direction.x);
+        Vector2 gridPosition = origin - perpendicular * 0.5f;
+
+        if (flameTilemapRoot == null || flameTilemap == null)
+        {
+            flameTilemap = CreateSpellTilemap(
+                "Igni Animated Fire Fan",
+                gridPosition,
+                Quaternion.Euler(0f, 0f, angle),
+                null,
+                3,
+                out flameTilemapRoot);
+
+            // Three tile rows: one tile close to the frog, then three, then five.
+            // The fan is animated by the same Tile asset used in the boss floor attack.
+            int length = Mathf.Max(1, flameLengthTiles);
+            int maxWidth = Mathf.Max(1, flameMaxWidthTiles);
+            for (int depth = 0; depth < length; depth++)
+            {
+                float t = length <= 1 ? 1f : depth / (float)(length - 1);
+                int halfWidth = Mathf.RoundToInt((maxWidth - 1) * 0.5f * t);
+                for (int side = -halfWidth; side <= halfWidth; side++)
+                    flameTilemap.SetTile(new Vector3Int(depth, side, 0), flameFloorTile);
+            }
+        }
+        else
+        {
+            flameTilemapRoot.transform.position = gridPosition;
+            flameTilemapRoot.transform.rotation = Quaternion.Euler(0f, 0f, angle);
+        }
+    }
+
+    private void EmitFlameSparks(
+        Vector2 centre, Vector2 direction, Vector2 perpendicular)
     {
         if (flameEffectSprite == null) return;
-        for (int i = 0; i < 2; i++)
+
+        for (int i = 0; i < 3; i++)
         {
-            GameObject spark = new GameObject("Flame Spark");
-            spark.transform.position = centre + direction * Random.Range(-0.2f, 0.35f) +
-                Random.insideUnitCircle * (flameWidth * 0.45f);
+            GameObject spark = new GameObject("Igni Ember");
+            spark.transform.position = centre +
+                perpendicular * Random.Range(-flameMaxWidthTiles * 0.45f,
+                    flameMaxWidthTiles * 0.45f) +
+                Random.insideUnitCircle * 0.18f;
             spark.transform.localScale = Vector3.one * Random.Range(0.045f, 0.085f);
+
             SpriteRenderer renderer = spark.AddComponent<SpriteRenderer>();
             renderer.sprite = flameEffectSprite;
-            renderer.sortingOrder = playerSpriteRenderer != null
-                ? playerSpriteRenderer.sortingOrder + 3 : 21;
+            renderer.sortingLayerName = "Default";
+            renderer.sortingOrder = 5;
+
             SpellSparkParticle particle = spark.AddComponent<SpellSparkParticle>();
-            Vector2 velocity = direction * Random.Range(0.45f, 1.2f) +
-                Random.insideUnitCircle * 0.65f;
-            particle.Initialize(velocity, Random.Range(0.2f, 0.36f));
+            Vector2 velocity = direction * Random.Range(0.35f, 0.95f) +
+                perpendicular * Random.Range(-0.9f, 0.9f) +
+                Random.insideUnitCircle * 0.3f;
+            particle.Initialize(velocity, Random.Range(0.2f, 0.38f));
         }
     }
 
     private void StopFlame()
     {
-        if (flameVisualObject != null && flameVisualObject.activeSelf)
-            flameVisualObject.SetActive(false);
+        if (flameTilemapRoot != null)
+            Destroy(flameTilemapRoot);
+        flameTilemapRoot = null;
+        flameTilemap = null;
     }
 }
 
