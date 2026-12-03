@@ -1240,6 +1240,13 @@ public class SaveGameSystem : MonoBehaviour
             return;
 
         discardConfirmationVisible = true;
+        CanvasGroup canvasGroup = overlayCanvas.GetComponent<CanvasGroup>();
+        if (canvasGroup != null)
+        {
+            canvasGroup.interactable = true;
+            canvasGroup.blocksRaycasts = true;
+        }
+
         discardConfirmationBackdrop = CreateRect(
             "Discard Save Confirmation Backdrop",
             overlayCanvas.transform,
@@ -1291,8 +1298,16 @@ public class SaveGameSystem : MonoBehaviour
             Destroy(discardConfirmationPanel.gameObject);
         discardConfirmationBackdrop = null;
         discardConfirmationPanel = null;
-        if (!stageCompletionShowing)
+        if (stageCompletionShowing && overlayCanvas != null)
+        {
+            CanvasGroup canvasGroup = overlayCanvas.GetComponent<CanvasGroup>();
+            if (canvasGroup != null)
+                canvasGroup.interactable = false;
+        }
+        else
+        {
             SelectSaveSlot(selectedSaveSlotIndex);
+        }
     }
 
     private void ConfirmDiscardSave()
