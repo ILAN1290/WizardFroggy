@@ -17,7 +17,6 @@ public class InventoryUI : MonoBehaviour
     [SerializeField] private GameObject player;
 
     [Header("Test")]
-    [SerializeField] private Item testItem;
 
     public PlayerEffects Effects { get; private set; }
 
@@ -86,12 +85,6 @@ public class InventoryUI : MonoBehaviour
         }
 
         InitializeInventoryCanvasGroups();
-
-        if (testItem != null)
-        {
-            Inventory.Instance.Add(testItem, 5);
-            Inventory.Instance.Add(testItem, 12);
-        }
 
         BuildSlots(inventoryRoot, inventorySlotCount, out invSlots, slotPrefab, hotbarSlotCount);
         BuildSlots(hotbarRoot, hotbarSlotCount, out hotSlots, hotbarSlotPrefab, 0);
