@@ -105,6 +105,7 @@ public class SaveGameSystem : MonoBehaviour
     private int selectedSaveSlotIndex;
     private bool discardConfirmationVisible;
     private RectTransform discardConfirmationPanel;
+    private RectTransform discardConfirmationBackdrop;
 
     public TMP_FontAsset MenuFontAsset => menuFontAsset;
 
@@ -1214,9 +1215,19 @@ public class SaveGameSystem : MonoBehaviour
             return;
 
         discardConfirmationVisible = true;
+        discardConfirmationBackdrop = CreateRect(
+            "Discard Save Confirmation Backdrop",
+            overlayCanvas.transform,
+            Vector2.zero,
+            Vector2.zero);
+        StretchToParent(discardConfirmationBackdrop);
+        Image backdropImage = discardConfirmationBackdrop.gameObject.AddComponent<Image>();
+        backdropImage.color = new Color(0f, 0f, 0f, 0.68f);
+        backdropImage.raycastTarget = true;
+
         discardConfirmationPanel = CreateRect(
             "Discard Save Confirmation",
-            overlayCanvas.transform,
+            discardConfirmationBackdrop,
             new Vector2(900f, 390f),
             Vector2.zero);
         Image panelImage = discardConfirmationPanel.gameObject.AddComponent<Image>();
@@ -1249,8 +1260,11 @@ public class SaveGameSystem : MonoBehaviour
     private void CancelDiscardSave()
     {
         discardConfirmationVisible = false;
-        if (discardConfirmationPanel != null)
+        if (discardConfirmationBackdrop != null)
+            Destroy(discardConfirmationBackdrop.gameObject);
+        else if (discardConfirmationPanel != null)
             Destroy(discardConfirmationPanel.gameObject);
+        discardConfirmationBackdrop = null;
         discardConfirmationPanel = null;
         SelectSaveSlot(selectedSaveSlotIndex);
     }
@@ -1258,6 +1272,7 @@ public class SaveGameSystem : MonoBehaviour
     private void ConfirmDiscardSave()
     {
         discardConfirmationVisible = false;
+        discardConfirmationBackdrop = null;
         discardConfirmationPanel = null;
         if (!string.IsNullOrEmpty(nextScene))
             ContinueToNextStage();
@@ -1306,6 +1321,7 @@ public class SaveGameSystem : MonoBehaviour
     private void CloseCanvasOnly()
     {
         discardConfirmationVisible = false;
+        discardConfirmationBackdrop = null;
         discardConfirmationPanel = null;
         if (overlayCanvas != null)
         {
