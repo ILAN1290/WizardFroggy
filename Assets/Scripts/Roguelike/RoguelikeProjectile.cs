@@ -277,6 +277,12 @@ public class RoguelikeProjectile : MonoBehaviour
         PlayerHealth health = other.GetComponentInParent<PlayerHealth>();
         if (health == null) return;
 
+        // Only the reduced body hurtbox can receive damage. Movement and pickup
+        // triggers must not turn near-misses into invisible hits.
+        PlayerController playerController = health.GetComponent<PlayerController>();
+        if (playerController != null && other != playerController.HurtboxCollider)
+            return;
+
         health.TakeDamage(damage);
         Destroy(gameObject);
     }
