@@ -3421,7 +3421,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0b1093c6d134313428299d88ac510365, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Boss
-  maxHealth: 100
+  maxHealth: 1000
   damageSound: {fileID: 8300000, guid: 066f4e548a4f93047b2b376d19336139, type: 3}
   gameManager: {fileID: 107378065}
   mopsAnimator: {fileID: 530460857}
@@ -4226,6 +4226,19 @@ MonoBehaviour:
   canBeInvincible: 1
   projectileCooldown: 0.3
   projectilePrefab: {fileID: 8426352386332945753, guid: dbcf5b622d9278c4c9fc911298cc6a97, type: 3}
+  spellNormalFrame: {fileID: 7726833136591691117, guid: d0192fd186c7fe349abaf6c8f24568d5, type: 3}
+  spellSelectedFrame: {fileID: -1914509563093127664, guid: bd6f12082e163294198f25b16c0ad74a, type: 3}
+  meteorSpellIcon: {fileID: 3972488667177137343, guid: fc7a331f097948f4fafabdbc3eea029b, type: 3}
+  flameSpellIcon: {fileID: 21300000, guid: 912471bed4eee254baf38073145729ba, type: 3}
+  meteorProjectileSprite: {fileID: 3972488667177137343, guid: fc7a331f097948f4fafabdbc3eea029b, type: 3}
+  flameEffectSprite: {fileID: 21300000, guid: 912471bed4eee254baf38073145729ba, type: 3}
+  meteorManaCostMultiplier: 2.3
+  meteorDamageMultiplier: 0.62
+  flameRange: 1.55
+  flameWidth: 0.78
+  flameDamagePerSecond: 18
+  flameManaPerSecond: 24
+  flameDamageInterval: 0.14
   canShoot: 1
   shieldScale: {x: 2, y: 2, z: 2}
   canParry: 1
@@ -8261,9 +8274,9 @@ MonoBehaviour:
   leaflet: {fileID: 1350274740}
   leafletAnimator: {fileID: 1350274742}
   textArea: {fileID: 1653027770}
-  invincibilityText: "\u041F\u043E\u0437\u0434\u0440\u0430\u0432\u043B\u044F\u0435\u043C! \u0412\u044B \u043F\u043E\u043B\u0443\u0447\u0438\u043B\u0438 \u043F\u0435\u0440\u0432\u0443\u044E \u0441\u043F\u043E\u0441\u043E\u0431\u043D\u043E\u0441\u0442\u044C! \u0417\u0430\u0436\u043C\u0438\u0442\u0435 K / B \u0438 \u043F\u0435\u0440\u0435\u0434\u0432\u0438\u0433\u0430\u0439\u0442\u0435\u0441\u044C, \u0447\u0442\u043E\u0431\u044B \u0441\u0442\u0430\u0442\u044C \u043D\u0435\u0443\u044F\u0437\u0432\u0438\u043C\u044B\u043C \u0438 \u043E\u0431\u0440\u0435\u0441\u0442\u0438 \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u044C \u043C\u043E\u043B\u043D\u0438\u0438! \u041E\u0431\u0440\u0430\u0449\u0430\u0439\u0442\u0435 \u0432\u043D\u0438\u043C\u0430\u043D\u0438\u0435 \u043D\u0430 \u0448\u043A\u0430\u043B\u0443 \u043C\u0430\u043D\u044B."
-  parryText: "\u0427\u0442\u043E\u0431\u044B \u0441\u043E\u0437\u0434\u0430\u0432\u0430\u0442\u044C \u0437\u0430\u0449\u0438\u0442\u043D\u0443\u044E \u0441\u0444\u0435\u0440\u0443 \u0438 \u043F\u0430\u0440\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u043B\u0435\u0442\u044F\u0449\u0438\u0435 \u043E\u0431\u044A\u0435\u043A\u0442\u044B, \u043D\u0430\u0436\u043C\u0438\u0442\u0435 L / Y. \u041F\u0440\u0438 \u0443\u0441\u043F\u0435\u0448\u043D\u043E\u043C \u043E\u0442\u0440\u0430\u0436\u0435\u043D\u0438\u0438 \u0432\u0440\u0430\u0436\u0435\u0441\u043A\u043E\u0433\u043E \u0441\u043D\u0430\u0440\u044F\u0434\u0430 \u0431\u0443\u0434\u0435\u0442 \u0432\u043E\u0441\u0441\u0442\u0430\u043D\u0430\u0432\u043B\u0438\u0432\u0430\u0442\u044C\u0441\u044F \u0437\u0434\u043E\u0440\u043E\u0432\u044C\u0435."
-  projectileText: "\u0427\u0442\u043E\u0431\u044B \u0432\u044B\u0441\u0442\u0440\u0435\u043B\u0438\u0442\u044C \u0438\u0437 \u043F\u043E\u0441\u043E\u0445\u0430 \u0437\u0430\u0440\u044F\u0434\u043E\u043C, \u043D\u0430\u0436\u043C\u0438\u0442\u0435 O / Rb. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0432\u044B\u0441\u0442\u0440\u0435\u043B\u0438\u0442\u044C \u0432 \u0446\u0435\u0440\u0431\u0435\u0440\u0430!"
+  invincibilityText: "Удерживайте E, чтобы поднять щит и полностью блокировать входящий урон. Щит расходует ману."
+  parryText: "ПКМ — парирование. Отражайте летящие снаряды, чтобы защититься и восстановить здоровье."
+  projectileText: "ЛКМ — атака в сторону курсора. Удерживайте Q, наведитесь на иконку и отпустите Q: обычный заряд, метеорит или огонь. Огонь действует, пока удерживается ЛКМ."
   abcText: "\u0410\u0437\u0431\u0443\u043A\u0430"
   manaBar: {fileID: 1759380282}
   leafletSound: {fileID: 8300000, guid: f6d9ab08a358aca4b900d23907d27065, type: 3}
