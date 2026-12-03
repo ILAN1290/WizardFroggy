@@ -360,7 +360,22 @@ public class PlayerController : MonoBehaviour
     {
         if (InputManager.instance != null &&
             InputManager.instance.InteractionInput && HasNearbyInteractable())
+        {
+            if (isInvincible)
+            {
+                if (audioSource != null)
+                {
+                    audioSource.clip = null;
+                    audioSource.loop = false;
+                    audioSource.volume = 1f;
+                    audioSource.Stop();
+                }
+                isInvincible = false;
+                if (mana != null) mana.isSpending = false;
+                if (animator != null) animator.SetBool("Is Invincible", false);
+            }
             return;
+        }
 
         if(canBeInvincible)
         {
