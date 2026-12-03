@@ -105,11 +105,15 @@ public class Boss : MonoBehaviour
 
     private void HealthStagesAnimation(float hp)
     {
-        if (hp >= 40f && hp < 70f && mopsAnimator != null && !mopsAnimator.GetBool("70hp"))
+        float hpPercent = maxHealth > 0f ? hp / maxHealth * 100f : 0f;
+        if (hpPercent >= 40f && hpPercent < 70f &&
+            mopsAnimator != null && !mopsAnimator.GetBool("70hp"))
             mopsAnimator.SetBool("70hp", true);
-        else if (hp >= 15f && hp < 40f && bulAnimator != null && !bulAnimator.GetBool("40hp"))
+        else if (hpPercent >= 15f && hpPercent < 40f &&
+            bulAnimator != null && !bulAnimator.GetBool("40hp"))
             bulAnimator.SetBool("40hp", true);
-        else if (hp < 15f && chihAnimator != null && !chihAnimator.GetBool("15hp"))
+        else if (hpPercent < 15f &&
+            chihAnimator != null && !chihAnimator.GetBool("15hp"))
             chihAnimator.SetBool("15hp", true);
     }
 
