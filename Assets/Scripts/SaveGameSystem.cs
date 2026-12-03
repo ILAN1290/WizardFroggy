@@ -631,6 +631,7 @@ public class SaveGameSystem : MonoBehaviour
             ScreenMode.SaveAfterBoss,
             "Финальный босс побеждён!",
             "Сохраните завершённое прохождение или вернитесь в главное меню.");
+        yield break;
     }
 
     private IEnumerator ShowStageCompletedOverlay(
