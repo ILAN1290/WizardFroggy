@@ -626,7 +626,11 @@ public class PlayerController : MonoBehaviour
                 Boss boss = hits[i].GetComponentInParent<Boss>();
                 if (boss != null) bosses.Add(boss);
             }
-            float tickDamage = flameDamagePerSecond * flameDamageInterval;
+            PlayerEffects effects = GetComponent<PlayerEffects>();
+            float effectsMultiplier = effects != null ? effects.DamageMultiplier : 1f;
+            float staffUpgradeMultiplier = runData.StaffDamage / 7.5f;
+            float tickDamage = flameDamagePerSecond * staffUpgradeMultiplier *
+                effectsMultiplier * flameDamageInterval;
             foreach (GhostEnemy ghost in ghosts)
                 if (ghost != null) ghost.TakeDamage(tickDamage);
             foreach (Boss boss in bosses)
