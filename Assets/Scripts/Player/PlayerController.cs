@@ -198,7 +198,7 @@ public class PlayerController : MonoBehaviour
         Vector3 localCentre = transform.InverseTransformPoint(worldCentre);
         Vector3 parentScale = transform.lossyScale;
 
-        GameObject movementHitboxObject = new GameObject("Movement Hitbox • 10px");
+        GameObject movementHitboxObject = new GameObject("Movement Hitbox • 9px");
         movementHitboxObject.layer = gameObject.layer;
         movementHitboxObject.transform.SetParent(transform, false);
         movementHitboxObject.transform.localPosition = localCentre;
