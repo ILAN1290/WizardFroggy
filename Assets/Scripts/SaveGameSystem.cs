@@ -168,28 +168,28 @@ public class SaveGameSystem : MonoBehaviour
 
     private void Update()
     {
-        if (overlayCanvas == null ||
-            (screenMode != ScreenMode.Load &&
-             screenMode != ScreenMode.SaveAfterRoguelike &&
-             screenMode != ScreenMode.SaveAfterTowerDefence &&
-             screenMode != ScreenMode.SaveAfterBoss) || stageCompletionShowing)
-            return;
-
         Keyboard keyboard = Keyboard.current;
-        if (keyboard == null) return;
 
-        if (keyboard.escapeKey.wasPressedThisFrame)
+        // ESC is checked before the stage-completion interstitial guard, so it
+        // works after every stage as well as on the final-boss save screen.
+        if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame &&
+            screenMode != ScreenMode.None)
         {
             if (screenMode == ScreenMode.Load)
                 CloseScreen();
             else if (discardConfirmationVisible)
                 CancelDiscardSave();
-            else
+            else if (overlayCanvas != null)
                 ShowDiscardSaveConfirmation();
             return;
         }
 
-        if (discardConfirmationVisible)
+        if (overlayCanvas == null ||
+            (screenMode != ScreenMode.Load &&
+             screenMode != ScreenMode.SaveAfterRoguelike &&
+             screenMode != ScreenMode.SaveAfterTowerDefence &&
+             screenMode != ScreenMode.SaveAfterBoss) ||
+            stageCompletionShowing || discardConfirmationVisible || keyboard == null)
             return;
 
         if (keyboard.upArrowKey.wasPressedThisFrame)
@@ -705,15 +705,40 @@ public class SaveGameSystem : MonoBehaviour
         float elapsed = 0f;
         while (elapsed < fadeDuration)
         {
+            if (discardConfirmationVisible)
+            {
+                yield return null;
+                continue;
+            }
+
+            if (screenMode == ScreenMode.None || !transitionPaused)
+                yield break;
+
             elapsed += Time.unscaledDeltaTime;
-            group.alpha = Mathf.Clamp01(elapsed / fadeDuration);
+            group.alpha = Mathf.Clamp01(elapsed / Mathf.Max(0.001f, fadeDuration));
             yield return null;
         }
         group.alpha = 1f;
 
+        // Pause the stage-completion countdown while the ESC warning is open.
         float remainingDisplayDuration = Mathf.Max(0f, displayDuration - fadeDuration);
-        if (remainingDisplayDuration > 0f)
-            yield return new WaitForSecondsRealtime(remainingDisplayDuration);
+        while (remainingDisplayDuration > 0f)
+        {
+            if (discardConfirmationVisible)
+            {
+                yield return null;
+                continue;
+            }
+
+            if (screenMode == ScreenMode.None || !transitionPaused)
+                yield break;
+
+            remainingDisplayDuration -= Time.unscaledDeltaTime;
+            yield return null;
+        }
+
+        if (screenMode == ScreenMode.None || !transitionPaused)
+            yield break;
 
         CloseCanvasOnly();
         stageCompletionShowing = false;
@@ -1266,7 +1291,8 @@ public class SaveGameSystem : MonoBehaviour
             Destroy(discardConfirmationPanel.gameObject);
         discardConfirmationBackdrop = null;
         discardConfirmationPanel = null;
-        SelectSaveSlot(selectedSaveSlotIndex);
+        if (!stageCompletionShowing)
+            SelectSaveSlot(selectedSaveSlotIndex);
     }
 
     private void ConfirmDiscardSave()
